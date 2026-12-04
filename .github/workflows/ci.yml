@@ -1,0 +1,42 @@
+# Conferências de cada PR e da main (spec da FD-08). Os nomes dos jobs são o contrato com a proteção da branch.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  codigo:
+    name: ${{ matrix.projeto }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        projeto: [chat-events, chat-api, web]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .pnpm-store
+          key: pnpm-${{ matrix.projeto }}-${{ hashFiles('apps/*/pnpm-lock.yaml', 'packages/*/pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ matrix.projeto }}-
+      # Os contêineres rodam como `node` (uid 1000), e o dono do diretório no runner é outro.
+      - name: Liberar a escrita no diretório montado
+        run: mkdir -p .pnpm-store && chmod -R a+rwX .
+      - name: Conferir
+        run: ./scripts/ci.sh ${{ matrix.projeto }}
+      - name: Logs dos serviços
+        if: failure()
+        run: docker compose -f compose.yaml logs --no-color --tail=200

@@ -15,15 +15,15 @@ describe("GET /api/pessoas", () => {
     clear.mockReset();
   });
 
-  it("devolve só id, nome e @usuário de cada resultado", async () => {
+  it("devolve só o que a busca mostra de cada resultado: id, nome, @usuário, emoji e presença", async () => {
     search.mockResolvedValue({
       kind: "ok",
       status: 200,
-      data: { pessoas: [{ id: "1", nome: "Ana", usuario: "ana", email: "ana@empresa.com", administrador: true } as never] },
+      data: { pessoas: [{ id: "1", nome: "Ana", usuario: "ana", emoji: "🌴", presenca: "ausente", email: "ana@empresa.com", administrador: true } as never] },
     });
     const res = await call("?busca=an");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ pessoas: [{ id: "1", nome: "Ana", usuario: "ana" }] });
+    expect(await res.json()).toEqual({ pessoas: [{ id: "1", nome: "Ana", usuario: "ana", emoji: "🌴", presenca: "ausente" }] });
     expect(search).toHaveBeenCalledWith("an");
   });
 

@@ -65,6 +65,14 @@ test.describe("Editar perfil", () => {
     await expect(message.getByRole("img", { name: "Palmeira" })).toBeVisible();
     expect((await new AxeBuilder({ page: viewer }).analyze()).violations).toEqual([]);
 
+    // A busca de pessoas, que passa pelo BFF, mostra o mesmo emoji e a presença.
+    await viewer.getByRole("button", { name: "Nova conversa" }).first().click();
+    await viewer.getByRole("searchbox", { name: "Buscar por nome ou @usuário" }).fill("e2e-perfil");
+    const found = viewer.getByRole("list", { name: "Pessoas" }).getByRole("listitem").filter({ hasText: "@e2e-perfil" });
+    await expect(found.getByRole("img", { name: "Palmeira" })).toBeVisible();
+    await expect(found.getByRole("img", { name: "Disponível" })).toBeVisible();
+    await viewer.keyboard.press("Escape");
+
     // O nome volta ao da conta: os outros cenários e as próximas rodadas contam com ele.
     await openUserMenu(editor);
     await editor.getByRole("menuitem", { name: "Editar perfil" }).click();
@@ -121,9 +129,9 @@ test.describe("Editar perfil", () => {
     await signIn(someone, account("perfil"));
     await expect(rail.getByRole("img", { name: "Ausente" })).toBeVisible();
     await openUserMenu(someone);
-    // Só o menu: com ele aberto, o Radix esconde o resto da página do leitor de tela, e o axe acusaria o que está fora.
+    // A página inteira com o menu aberto. A regra `region` (boa prática, fora do WCAG) acusaria o menu, montado no `body`.
     await expect(someone.getByRole("menu")).toHaveCSS("opacity", "1");
-    expect((await new AxeBuilder({ page: someone }).include('[role="menu"]').analyze()).violations).toEqual([]);
+    expect((await new AxeBuilder({ page: someone }).disableRules(["region"]).analyze()).violations).toEqual([]);
     await someone.getByRole("menuitem", { name: "Definir como disponível" }).press("Enter");
     await expect(header.getByRole("img", { name: "Disponível" })).toBeVisible();
 

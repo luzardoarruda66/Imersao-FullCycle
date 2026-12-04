@@ -36,7 +36,7 @@ Identificador único de um membro, definido pela operação junto com a conta e 
 _Evite_: username, handle, login, apelido
 
 **Presença**:
-Se o membro está online ou ausente.
+Se o membro está online ou ausente. A tela chama o online de "Disponível".
 _Evite_: status (o status é a frase que o membro escreve no perfil)
 
 ### Acesso
@@ -88,7 +88,7 @@ _Evite_: canal fechado, canal secreto
 
 **Conversa direta**:
 Conversa entre dois membros.
-_Evite_: DM, 1:1, mensagem privada, chat privado ("DMs" é só o rótulo da aba em Atividade)
+_Evite_: DM, 1:1, mensagem privada, chat privado (a aba de Atividade se chama "Mensagens diretas")
 
 **Mensagem**:
 O que um membro ou um agente escreve numa conversa.
@@ -110,7 +110,7 @@ Aviso a um membro de uma menção, de uma mensagem numa conversa direta ou de um
 _Evite_: alerta, push
 
 **Atividade**:
-Tela que reúne as notificações em Menções, DMs e Tarefas.
+Tela que reúne as notificações, nas abas Todas, Menções, Mensagens diretas e Tarefas.
 _Evite_: caixa de entrada, inbox, feed
 
 ### Agentes

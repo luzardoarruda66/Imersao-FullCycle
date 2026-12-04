@@ -88,7 +88,7 @@ Plataforma: web, no navegador de desktop.
    mensagens, com a mudança aparecendo para todos na hora.
 6. Receber notificações de menção, mensagem direta e tarefa, com alerta na tela e, se a pessoa
    ligar, notificação do navegador; clicar leva direto à mensagem. A tela Atividade reúne
-   Menções, DMs e Tarefas.
+   Todas, Menções, Mensagens diretas e Tarefas.
 7. Editar o próprio perfil (nome, cargo, telefone, status, presença) e escolher o tema claro ou
    escuro.
 8. Como administrador, conectar e desconectar agentes do workspace; quem não administra vê os

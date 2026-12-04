@@ -248,7 +248,7 @@ Resultado: `bg-surface`, `text-fg-muted`, `border-border-subtle`, `bg-primary ho
 
 Enquanto a pessoa não escolhe, o tema segue o do sistema operacional (`prefers-color-scheme`). Ela pode escolher o claro ou o escuro (brief, "Escopo do MVP", item 7), e a escolha gravada vale sobre o sistema.
 
-- **Escolha:** fica no atributo `data-theme` do `<html>` (`light` ou `dark`), aplicado no servidor para não piscar na carga. Onde a escolha é gravada é decisão do LLD (seção "8. Cliente", ainda a definir).
+- **Escolha:** fica no atributo `data-theme` do `<html>` (`light` ou `dark`), aplicado no servidor para não piscar na carga. A escolha é gravada num cookie do navegador (LLD, seção "8. Cliente").
 - **Sem escolha:** o `<html>` vai sem o atributo, e o CSS segue o sistema pela media query, sem JavaScript e sem piscar. O servidor não sabe o tema do sistema, e não precisa saber.
 - **Variant `dark`:** vale com `data-theme="dark"`, ou com o sistema escuro e sem `data-theme="light"` (bloco acima). Os tokens escuros ficam uma vez só, dentro de `@variant dark`.
 

@@ -42,3 +42,6 @@ export const STATUS_TEXT_MAX = 100;
 export const STATUS_EMOJIS = ['💬', '🎧', '📅', '🍽️', '🏠', '🌴', '🤒'] as const;
 /** Sem nenhuma conexão por este tempo, a pessoa fica ausente: recarregar a página não pisca (LLD, "Valores e configuração"). */
 export const AWAY_WAIT_MS = 30_000;
+
+/** Notificações por página de Atividade (LLD, "Valores e configuração"). */
+export const NOTIFICATIONS_PER_PAGE = 50;

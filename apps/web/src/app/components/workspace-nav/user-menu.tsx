@@ -4,12 +4,11 @@ import { CircleUserRound, Lock, LogOut, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { signOutAction } from "@/app/actions/session";
+import { setPresenceAction, signOutAction } from "@/app/actions/session";
 import { ChangePasswordDialog } from "@/app/components/auth/change-password-dialog";
 import { EditProfileDialog } from "@/app/components/profile/edit-profile-dialog";
 import { Avatar } from "@/app/components/ui/avatar";
-import { PresenceAvatar } from "@/app/components/ui/presence-dot";
-import { StatusEmoji } from "@/app/components/ui/status-emoji";
+import { PRESENCE_LABELS, PresenceAvatar, PresenceDot } from "@/app/components/ui/presence-dot";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,12 +19,17 @@ import {
 } from "@/app/components/ui/dropdown-menu";
 import { useLiveProfile } from "@/lib/live-profiles";
 import { profilePath, type PersonProfile } from "@/lib/people";
+import { usePresence } from "@/lib/presence";
 
-/** Menu do usuário, aberto pelo avatar (component set `UserMenu`): o nome, o Perfil e a edição dele, a senha e sair. */
-export function UserMenu({ profile: read }: { profile: PersonProfile }) {
+/** Menu do usuário, aberto pelo avatar (component set `UserMenu`): o nome e a presença, a marca de ausente, o Perfil e a edição dele, a senha e sair. */
+export function UserMenu({ profile: read, markedAway = false }: { profile: PersonProfile; markedAway?: boolean }) {
   // O que outra aba salvou vale aqui também: no avatar do trilho, no menu e no que o diálogo abre preenchido.
   const profile = useLiveProfile(read.id) ?? read;
   const name = profile.nome;
+  const presence = usePresence(read.id, read.presenca);
+  // Com a aba conectada, a própria pessoa só fica ausente pela marca: o que o tempo real disser vale sobre a leitura.
+  const live = usePresence(read.id, undefined);
+  const away = live ? live === "ausente" : markedAway;
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [, startTransition] = useTransition();
@@ -42,9 +46,33 @@ export function UserMenu({ profile: read }: { profile: PersonProfile }) {
         <DropdownMenuContent side="right" align="end" className="w-60">
           <DropdownMenuLabel className="flex items-center gap-3 py-1">
             <Avatar name={name} />
-            <span className="text-body font-black text-fg">{name}</span>
-            <StatusEmoji emoji={profile.emoji} />
+            <span className="flex min-w-0 flex-col">
+              <span className="flex items-center gap-1">
+                <span className="truncate text-body font-black text-fg">{name}</span>
+                {/* Texto puro, sem `role="img"`: dentro do menu só podem entrar itens (regra `aria-required-children`). */}
+                {profile.emoji && <span className="shrink-0">{profile.emoji}</span>}
+              </span>
+              {presence && (
+                <span className="flex items-center gap-1 text-small text-fg-muted">
+                  <PresenceDot presence={presence} decorative />
+                  {PRESENCE_LABELS[presence]}
+                </span>
+              )}
+            </span>
           </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={() =>
+              startTransition(async () => {
+                const result = await setPresenceAction(!away);
+                if (result?.error) toast.error(result.error);
+              })
+            }
+          >
+            <span>
+              Definir como <strong className="font-bold">{away ? "disponível" : "ausente"}</strong>
+            </span>
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem asChild>
             <Link href={profilePath(profile.id)}>

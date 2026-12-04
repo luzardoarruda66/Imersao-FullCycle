@@ -29,6 +29,10 @@ export class PersonEntity {
   @Column({ type: 'text', name: 'status_emoji', nullable: true })
   statusEmoji: string | null;
 
+  /** A pessoa se marcou como ausente: prevalece sobre as conexões, até ela desfazer. */
+  @Column({ type: 'boolean', name: 'manual_away', default: false })
+  manualAway: boolean;
+
   @Column({ type: 'text', name: 'password_hash' })
   passwordHash: string;
 

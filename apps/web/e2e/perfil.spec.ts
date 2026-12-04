@@ -99,4 +99,34 @@ test.describe("Editar perfil", () => {
 
     await viewer.context().close();
   });
+
+  test("a marca de ausente, pelo teclado, vale para os outros, sobrevive a sair e entrar e se desfaz", async ({ browser }) => {
+    const [someone, viewer] = await Promise.all([openSession(browser, account("perfil")), openSession(browser, account("link"))]);
+    await viewer.getByRole("button", { name: "Nova conversa" }).first().click();
+    await viewer.getByRole("searchbox", { name: "Buscar por nome ou @usuário" }).fill("e2e-perfil");
+    await viewer.getByRole("list", { name: "Pessoas" }).getByRole("button").first().click();
+    await viewer.waitForURL(/\/conversas\/[0-9a-f-]+$/);
+    const header = viewer.getByRole("heading", { level: 1 });
+    await expect(header.getByRole("img", { name: "Disponível" })).toBeVisible();
+
+    const rail = someone.getByRole("navigation", { name: "Seções" });
+    await openUserMenu(someone);
+    await expect(someone.getByRole("menu").getByText("Disponível", { exact: true })).toBeVisible();
+    await someone.getByRole("menuitem", { name: "Definir como ausente" }).press("Enter");
+    await expect(header.getByRole("img", { name: "Ausente" })).toBeVisible();
+    await expect(rail.getByRole("img", { name: "Ausente" })).toBeVisible();
+
+    await openUserMenu(someone);
+    await someone.getByRole("menuitem", { name: "Sair do Full Cycle" }).click();
+    await signIn(someone, account("perfil"));
+    await expect(rail.getByRole("img", { name: "Ausente" })).toBeVisible();
+    await openUserMenu(someone);
+    // Só o menu: com ele aberto, o Radix esconde o resto da página do leitor de tela, e o axe acusaria o que está fora.
+    await expect(someone.getByRole("menu")).toHaveCSS("opacity", "1");
+    expect((await new AxeBuilder({ page: someone }).include('[role="menu"]').analyze()).violations).toEqual([]);
+    await someone.getByRole("menuitem", { name: "Definir como disponível" }).press("Enter");
+    await expect(header.getByRole("img", { name: "Disponível" })).toBeVisible();
+
+    await Promise.all([someone, viewer].map((page) => page.context().close()));
+  });
 });

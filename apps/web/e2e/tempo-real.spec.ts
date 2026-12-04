@@ -9,9 +9,10 @@ async function send(page: Page, text: string) {
   const field = page.getByRole("textbox", { name: /^Mensagem para/ });
   await field.fill(text);
   await submitMessage(page);
-  await expect(page.getByText(text, { exact: true })).toBeVisible();
-  // O campo só é limpo quando a Server Action volta: sem esperar, o próximo `fill` seria apagado por ela.
+  // O campo só é limpo quando a Server Action volta: sem esperar, o próximo `fill` seria apagado por ela. A mensagem
+  // pode chegar pelo tempo real antes disso, e aí o texto está na lista e no campo ao mesmo tempo.
   await expect(field).toHaveValue("");
+  await expect(page.getByText(text, { exact: true })).toBeVisible();
 }
 
 test.describe("Tempo real e não lidas", () => {
@@ -57,6 +58,8 @@ test.describe("Tempo real e não lidas", () => {
   });
 
   test("o histórico carrega por rolagem e por teclado até o Início da conversa", async ({ browser }) => {
+    // São 55 envios pela tela: num runner lento isso passa do tempo padrão de um teste.
+    test.slow();
     const name = unique("historico");
     const [ana, bia] = await Promise.all([openSession(browser, account("tempo-a")), openSession(browser, account("tempo-b"))]);
 

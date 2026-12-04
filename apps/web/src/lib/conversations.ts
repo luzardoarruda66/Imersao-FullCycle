@@ -1,3 +1,5 @@
+import type { Presence } from "chat-events";
+
 /** O que a API do chat devolve das conversas (snapshot OpenAPI, tag `conversas`); só o que a tela usa. */
 export type ConversationType = "canal_publico" | "canal_privado" | "direta";
 
@@ -9,6 +11,7 @@ export interface ConversationSummary {
   /** Só na conversa direta: a outra pessoa. */
   pessoa_id?: string;
   emoji?: string | null;
+  presenca?: Presence;
 }
 
 /** Um item da lista da lateral: a conversa com as contagens da pessoa. */

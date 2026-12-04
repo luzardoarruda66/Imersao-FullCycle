@@ -856,7 +856,8 @@
           "cargo",
           "telefone",
           "emoji",
-          "status"
+          "status",
+          "presenca"
         ],
         "properties": {
           "id": {
@@ -894,6 +895,13 @@
           "status": {
             "type": "string",
             "nullable": true
+          },
+          "presenca": {
+            "type": "string",
+            "enum": [
+              "online",
+              "ausente"
+            ]
           }
         }
       },

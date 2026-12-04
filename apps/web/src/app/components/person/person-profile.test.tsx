@@ -44,7 +44,15 @@ describe("PersonProfile", () => {
     expect(values()).toEqual(["Não informado", "Não informado", "Não informado"]);
   });
 
-  it("mostra só os campos que um Perfil tem: sem e-mail, sem presença", () => {
+  it.each([
+    ["online", "Disponível"],
+    ["ausente", "Ausente"],
+  ] as const)("escreve a presença %s sob o @usuário", (presenca, label) => {
+    render(<PersonProfile person={{ ...FULL, presenca }} isSelf={false} />);
+    expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
+  it("mostra só os campos que um Perfil tem: sem e-mail, e sem presença quando a leitura não a trouxe", () => {
     render(<PersonProfile person={FULL} isSelf={false} />);
     expect(screen.queryByText(/@.*\..*\.com/)).not.toBeInTheDocument();
     expect(screen.queryByText(/online|ausente|disponível/i)).not.toBeInTheDocument();

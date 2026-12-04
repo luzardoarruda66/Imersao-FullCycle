@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
+import type { Presence } from 'chat-events';
 import { v7 as uuidv7 } from 'uuid';
 import { ConversationParticipantEntity } from '../database/entities/conversation-participant.entity.js';
 import { ConversationEntity, type ConversationType } from '../database/entities/conversation.entity.js';
 import { PersonEntity } from '../database/entities/person.entity.js';
 import { isUniqueViolation } from '../database/errors.js';
+import { PresenceService } from '../presence/presence.service.js';
 import { AppError } from '../errors/app-error.js';
 import { ConversationAccessService } from './conversation-access.service.js';
 import { ConversationEvents } from './conversation-events.service.js';
@@ -20,6 +22,7 @@ export interface ConversationSummary {
   /** Só na conversa direta: a outra pessoa, para a tela trocar o nome e o emoji dela em tempo real. */
   pessoa_id?: string;
   emoji?: string | null;
+  presenca?: Presence;
 }
 
 /** Um item da lista da lateral: a conversa com as contagens da pessoa (LLD, "Interfaces"). */
@@ -48,6 +51,7 @@ export class ConversationsService {
     @InjectRepository(PersonEntity) private readonly people: Repository<PersonEntity>,
     private readonly access: ConversationAccessService,
     private readonly events: ConversationEvents,
+    private readonly presence: PresenceService,
   ) {}
 
   /** As conversas que a pessoa vê, separadas por tipo e em ordem alfabética sem diferenciar maiúsculas. */
@@ -94,7 +98,7 @@ export class ConversationsService {
     return {
       canais_publicos: publics.map(channel),
       canais_privados: privates.map(channel),
-      diretas: directs.map((row) => withCounts({ id: row.id, tipo: 'direta', nome: row.name, pessoa_id: row.person_id, emoji: row.emoji })),
+      diretas: directs.map((row) => withCounts({ id: row.id, tipo: 'direta', nome: row.name, ...this.direct(row.person_id, row.emoji) })),
     };
   }
 
@@ -165,7 +169,7 @@ export class ConversationsService {
     }
     if (!conversation) throw new Error('A conversa direta deveria existir depois do conflito do índice único.');
     if (created) await this.events.conversationVisible(conversation.id, [personId, otherId]);
-    return { id: conversation.id, tipo: 'direta', nome: other.name, pessoa_id: other.id, emoji: other.statusEmoji };
+    return { id: conversation.id, tipo: 'direta', nome: other.name, ...this.direct(other.id, other.statusEmoji) };
   }
 
   /** Convida membros para um canal privado; quem já participa fica como está. */
@@ -203,7 +207,12 @@ export class ConversationsService {
         WHERE cp.conversation_id = $1 AND cp.person_id <> $2`,
       [conversation.id, personId],
     );
-    return { id: conversation.id, tipo: 'direta', nome: other?.name ?? '', pessoa_id: other?.id, emoji: other?.emoji ?? null };
+    return { id: conversation.id, tipo: 'direta', nome: other?.name ?? '', ...(other && this.direct(other.id, other.emoji)) };
+  }
+
+  /** O que a conversa direta diz da outra pessoa, além do nome. */
+  private direct(personId: string, emoji: string | null) {
+    return { pessoa_id: personId, emoji, presenca: this.presence.of(personId) };
   }
 
   private async participantsOf(conversationId: string): Promise<Participant[]> {

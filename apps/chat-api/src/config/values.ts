@@ -40,3 +40,5 @@ export const JOB_TITLE_MAX = 80;
 export const PHONE_MAX = 30;
 export const STATUS_TEXT_MAX = 100;
 export const STATUS_EMOJIS = ['💬', '🎧', '📅', '🍽️', '🏠', '🌴', '🤒'] as const;
+/** Sem nenhuma conexão por este tempo, a pessoa fica ausente: recarregar a página não pisca (LLD, "Valores e configuração"). */
+export const AWAY_WAIT_MS = 30_000;

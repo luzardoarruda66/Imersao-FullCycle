@@ -70,8 +70,33 @@ test.describe("Editar perfil", () => {
     await editor.getByRole("menuitem", { name: "Editar perfil" }).click();
     await dialog.getByLabel("Nome completo").fill("E2E perfil");
     await dialog.getByRole("button", { name: "Salvar" }).click();
-    await expect(viewer.getByRole("heading", { level: 1, name: /^E2E perfil Palmeira$/ })).toBeVisible();
+    await expect(viewer.getByRole("heading", { level: 1, name: /^E2E perfil Disponível Palmeira$/ })).toBeVisible();
 
     await Promise.all([editor.context().close(), viewer.context().close()]);
+  });
+
+  test("quem fecha a última aba fica ausente para os outros depois da espera, e recarregar não pisca", async ({ browser }) => {
+    test.slow();
+    const [someone, viewer] = await Promise.all([openSession(browser, account("perfil")), openSession(browser, account("link"))]);
+    await viewer.getByRole("button", { name: "Nova conversa" }).first().click();
+    await viewer.getByRole("searchbox", { name: "Buscar por nome ou @usuário" }).fill("e2e-perfil");
+    await viewer.getByRole("list", { name: "Pessoas" }).getByRole("button").first().click();
+    await viewer.waitForURL(/\/conversas\/[0-9a-f-]+$/);
+    const header = viewer.getByRole("heading", { level: 1 });
+    await expect(header.getByRole("img", { name: "Disponível" })).toBeVisible();
+    // A própria pessoa se vê disponível no trilho.
+    await expect(viewer.getByRole("navigation", { name: "Seções" }).getByRole("img", { name: "Disponível" })).toBeVisible();
+
+    await someone.reload();
+    await expect(someone.getByRole("navigation", { name: "Seções" }).getByRole("img", { name: "Disponível" })).toBeVisible();
+    await expect(header.getByRole("img", { name: "Disponível" })).toBeVisible();
+
+    await someone.context().close();
+    // A espera é de 30 s.
+    await expect(header.getByRole("img", { name: "Ausente" })).toBeVisible({ timeout: 45_000 });
+    await expect(viewer.getByRole("navigation", { name: "Lista de conversas" }).getByRole("link", { name: /Ausente.*E2E perfil/ })).toBeVisible();
+    expect((await new AxeBuilder({ page: viewer }).analyze()).violations).toEqual([]);
+
+    await viewer.context().close();
   });
 });

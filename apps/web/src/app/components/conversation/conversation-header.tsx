@@ -5,9 +5,11 @@ import { useState } from "react";
 import { InviteDialog } from "@/app/components/conversation/invite-dialog";
 import { ParticipantsDialog } from "@/app/components/conversation/participants-dialog";
 import { Avatar } from "@/app/components/ui/avatar";
+import { PresenceDot } from "@/app/components/ui/presence-dot";
 import { StatusEmoji } from "@/app/components/ui/status-emoji";
 import type { ConversationDetail, MemberOption } from "@/lib/conversations";
 import { useMember } from "@/lib/live-profiles";
+import { usePresence } from "@/lib/presence";
 
 /** Cabeçalho da conversa (component `ConversationHeader`): o nome, e no canal privado o botão dos participantes. */
 export function ConversationHeader({
@@ -25,6 +27,7 @@ export function ConversationHeader({
   const participants = conversation.participantes ?? [];
   const isPrivate = conversation.tipo === "canal_privado";
   const { nome, emoji } = useMember(conversation.pessoa_id, conversation.nome, conversation.emoji);
+  const presence = usePresence(conversation.pessoa_id, conversation.presenca);
 
   return (
     <header className="flex h-header shrink-0 items-center gap-3 border-b border-border-subtle px-4">
@@ -37,6 +40,7 @@ export function ConversationHeader({
           <Hash size={18} aria-label="Canal" />
         )}
         <span className="truncate">{nome}</span>
+        {presence && <PresenceDot presence={presence} />}
         <StatusEmoji emoji={emoji} />
       </h1>
       <div className="flex-1" />

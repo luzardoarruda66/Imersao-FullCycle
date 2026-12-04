@@ -33,26 +33,27 @@ describe('Pessoas e perfis (e2e HTTP)', () => {
         telefone: '(11) 91234-5678',
         emoji: null,
         status: 'Em reunião até as 15h',
+        presenca: 'ausente',
       });
     });
 
     it('devolve nulo nos campos que a pessoa não preencheu', async () => {
       const res = await as(t, ana.sid).get(`/v1/pessoas/${bia.id}`);
       expect(res.status).toBe(200);
-      expect(res.body).toEqual({ id: bia.id, nome: 'Bia', usuario: 'bia', cargo: null, telefone: null, emoji: null, status: null });
+      expect(res.body).toEqual({ id: bia.id, nome: 'Bia', usuario: 'bia', cargo: null, telefone: null, emoji: null, status: null, presenca: 'ausente' });
     });
 
     it('devolve o Perfil do próprio membro igual ao dos outros', async () => {
       const res = await as(t, ana.sid).get(`/v1/pessoas/${ana.id}`);
       expect(res.status).toBe(200);
-      expect(Object.keys(res.body).sort()).toEqual(['cargo', 'emoji', 'id', 'nome', 'status', 'telefone', 'usuario']);
+      expect(Object.keys(res.body).sort()).toEqual(['cargo', 'emoji', 'id', 'nome', 'presenca', 'status', 'telefone', 'usuario']);
       expect(res.body.id).toBe(ana.id);
     });
 
     it('nunca devolve e-mail, papel de administrador nem permissão de dados', async () => {
       await t.dataSource.getRepository(PersonEntity).update({ id: bia.id }, { isAdmin: true, hasDataPermission: true });
       const res = await as(t, ana.sid).get(`/v1/pessoas/${bia.id}`);
-      expect(Object.keys(res.body).sort()).toEqual(['cargo', 'emoji', 'id', 'nome', 'status', 'telefone', 'usuario']);
+      expect(Object.keys(res.body).sort()).toEqual(['cargo', 'emoji', 'id', 'nome', 'presenca', 'status', 'telefone', 'usuario']);
       expect(JSON.stringify(res.body)).not.toContain('bia@empresa.com');
     });
 
@@ -102,9 +103,9 @@ describe('Pessoas e perfis (e2e HTTP)', () => {
       expect(await names('joao.s')).toEqual(['João Silva']);
     });
 
-    it('devolve id, nome, @usuário e emoji, e mais nada', async () => {
+    it('devolve id, nome, @usuário, emoji e presença, e mais nada', async () => {
       const [maria] = await search('maria');
-      expect(maria).toEqual({ id: expect.any(String), nome: 'Maria Souza', usuario: 'maria', emoji: null });
+      expect(maria).toEqual({ id: expect.any(String), nome: 'Maria Souza', usuario: 'maria', emoji: null, presenca: 'ausente' });
     });
 
     it('trata `@maria` e `maria` do mesmo jeito', async () => {

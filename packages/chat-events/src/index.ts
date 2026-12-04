@@ -53,6 +53,10 @@ export const chatMessageSchema = z.object({
 });
 export type ChatMessage = z.infer<typeof chatMessageSchema>;
 
+/** Disponível (`online`) ou ausente, como a API calcula. */
+export const presenceSchema = z.enum(['online', 'ausente']);
+export type Presence = z.infer<typeof presenceSchema>;
+
 /** Dados de cada tipo de evento de domínio. Os tipos novos entram com as funcionalidades que os emitem. */
 export const eventDataSchemas = {
   diagnostico: z.object({ mensagem: z.string() }),
@@ -83,13 +87,15 @@ export const eventDataSchemas = {
     emoji: z.string().nullable(),
     status: z.string().nullable(),
   }),
+  /** Alguém ficou disponível ou ausente. Só ao vivo: repor presença velha seria mentira, e o cliente relê ao reconectar. */
+  presenca_alterada: z.object({ id: z.string().min(1), presenca: presenceSchema }),
 } as const;
 
 export type EventType = keyof typeof eventDataSchemas;
 
 /** Eventos que só saem ao vivo: não são guardados para a reposição depois de uma queda. */
 export function isLiveOnly(type: EventType): boolean {
-  return type === 'digitando';
+  return type === 'digitando' || type === 'presenca_alterada';
 }
 
 const envelopeBase = { id: z.string().min(1), momento: z.string().min(1) };
@@ -104,6 +110,7 @@ export const chatEventSchema = z.discriminatedUnion('tipo', [
   z.object({ ...envelopeBase, tipo: z.literal('contagem_atualizada'), dados: eventDataSchemas.contagem_atualizada }),
   z.object({ ...envelopeBase, tipo: z.literal('digitando'), dados: eventDataSchemas.digitando }),
   z.object({ ...envelopeBase, tipo: z.literal('perfil_atualizado'), dados: eventDataSchemas.perfil_atualizado }),
+  z.object({ ...envelopeBase, tipo: z.literal('presenca_alterada'), dados: eventDataSchemas.presenca_alterada }),
 ]);
 export type ChatEvent = z.infer<typeof chatEventSchema>;
 
@@ -117,6 +124,7 @@ export const chatEventDraftSchema = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('contagem_atualizada'), dados: eventDataSchemas.contagem_atualizada }),
   z.object({ tipo: z.literal('digitando'), dados: eventDataSchemas.digitando }),
   z.object({ tipo: z.literal('perfil_atualizado'), dados: eventDataSchemas.perfil_atualizado }),
+  z.object({ tipo: z.literal('presenca_alterada'), dados: eventDataSchemas.presenca_alterada }),
 ]);
 export type ChatEventDraft = z.infer<typeof chatEventDraftSchema>;
 

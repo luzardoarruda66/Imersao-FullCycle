@@ -5,6 +5,7 @@ import { ConversationEntity } from '../database/entities/conversation.entity.js'
 import { MentionEntity } from '../database/entities/mention.entity.js';
 import { MessageEntity } from '../database/entities/message.entity.js';
 import { PersonEntity } from '../database/entities/person.entity.js';
+import { PresenceModule } from '../presence/presence.module.js';
 import { RealtimeModule } from '../realtime/realtime.module.js';
 import { ConversationAccessService } from './conversation-access.service.js';
 import { ConversationEvents } from './conversation-events.service.js';
@@ -19,6 +20,7 @@ import { TypingService } from './typing.service.js';
   imports: [
     TypeOrmModule.forFeature([ConversationEntity, ConversationParticipantEntity, MessageEntity, MentionEntity, PersonEntity]),
     RealtimeModule,
+    PresenceModule,
   ],
   controllers: [ConversationsController, MembersController],
   providers: [ConversationAccessService, ConversationEvents, ConversationsService, MentionsService, MessagesService, TypingService],

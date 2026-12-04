@@ -63,7 +63,7 @@ export class MentionsService {
    * Os participantes da conversa que a pessoa pode mencionar: menos ela mesma, por nome ou @usuário (sem diferenciar
    * maiúsculas e acentos; um `@` inicial é ignorado), ordenados por nome. Pelo serviço de participação.
    */
-  async mentionable(conversationId: string, personId: string, term: string): Promise<Omit<PersonSummary, 'emoji'>[]> {
+  async mentionable(conversationId: string, personId: string, term: string): Promise<Omit<PersonSummary, 'emoji' | 'presenca'>[]> {
     const conversation = await this.access.requireAccess(conversationId, personId);
     const participantIds = await this.access.participantIds(conversation);
     const normalized = normalizeUsername(term);

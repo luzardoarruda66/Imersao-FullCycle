@@ -2,7 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { z } from 'zod';
+import type { Presence } from 'chat-events';
 import { PersonEntity } from '../database/entities/person.entity.js';
+import { PresenceService } from '../presence/presence.service.js';
 import { normalizeUsername } from '../accounts/username-rule.js';
 import { PEOPLE_SEARCH_LIMIT } from '../config/values.js';
 import { AppError } from '../errors/app-error.js';
@@ -18,6 +20,7 @@ export interface Profile {
   telefone: string | null;
   emoji: string | null;
   status: string | null;
+  presenca: Presence;
 }
 
 /** Um item da busca de pessoas: o suficiente para escolher e para distinguir `joao.silva` de `joao_silva`. */
@@ -26,6 +29,7 @@ export interface PersonSummary {
   nome: string;
   usuario: string;
   emoji: string | null;
+  presenca: Presence;
 }
 
 /** O nome sem acento e em minúsculas: a base da busca e da ordem (LLD, "Dados"; extensão `unaccent`). */
@@ -35,7 +39,10 @@ const personNotFound = () => new AppError('pessoa_inexistente', 404, 'Esta pesso
 
 @Injectable()
 export class DirectoryService {
-  constructor(@InjectRepository(PersonEntity) private readonly people: Repository<PersonEntity>) {}
+  constructor(
+    @InjectRepository(PersonEntity) private readonly people: Repository<PersonEntity>,
+    private readonly presence: PresenceService,
+  ) {}
 
   /**
    * A busca de pessoas: o termo casa com parte do nome ou do @usuário, sem diferenciar maiúsculas e acentos, e um `@`
@@ -56,7 +63,7 @@ export class DirectoryService {
       query.andWhere(`(${PLAIN_NAME} LIKE ${like} OR p.username LIKE ${like})`, { term: escapeLike(normalized) });
     }
     const rows = await query.getMany();
-    return rows.map((row) => ({ id: row.id, nome: row.name, usuario: row.username, emoji: row.statusEmoji }));
+    return rows.map((row) => ({ id: row.id, nome: row.name, usuario: row.username, emoji: row.statusEmoji, presenca: this.presence.of(row.id) }));
   }
 
   /** Grava o Perfil do próprio membro; o campo vazio apaga o opcional. Sem mudança, devolve o mesmo `before`. */
@@ -97,6 +104,7 @@ export class DirectoryService {
       telefone: person.phone,
       emoji: person.statusEmoji,
       status: person.statusText,
+      presenca: this.presence.of(person.id),
     };
   }
 }

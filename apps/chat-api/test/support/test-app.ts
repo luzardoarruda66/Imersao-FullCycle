@@ -6,6 +6,7 @@ import { io, type Socket } from 'socket.io-client';
 import type { Redis } from 'ioredis';
 import { REDIS } from '../../src/realtime/redis.module.js';
 import request from 'supertest';
+import { AWAY_WAIT } from '../../src/presence/presence.service.js';
 import { AppModule } from '../../src/app.module.js';
 import { configureApp } from '../../src/app.setup.js';
 import { PeopleService } from '../../src/accounts/people.service.js';
@@ -52,6 +53,9 @@ export interface ClientConnection {
   // Os dados variam por tipo de evento; o teste que os lê conhece o tipo.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   events: { id: string; tipo: string; dados: any; momento: string }[];
+  /** As mudanças de presença, à parte: toda conexão aberta nos testes gera uma, e elas não contam como evento de domínio. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  presence: { id: string; tipo: string; dados: any; momento: string }[];
   ready: { ultimo_evento: string | null }[];
   lost: number;
   /** O motivo do fechamento pelo servidor, quando houve. */
@@ -63,9 +67,11 @@ export interface ClientConnection {
 
 export const PASSWORD = 'Senha-Certa1';
 
-export async function createTestApp(): Promise<TestApp> {
+export async function createTestApp({ awayWaitMs }: { awayWaitMs?: number } = {}): Promise<TestApp> {
   const clock = new TestClock();
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+  const builder = Test.createTestingModule({ imports: [AppModule] });
+  if (awayWaitMs !== undefined) builder.overrideProvider(AWAY_WAIT).useValue(awayWaitMs);
+  const moduleRef = await builder
     .overrideProvider(Clock)
     .useValue(clock)
     // Custo baixo do scrypt, senão a suíte fica lenta (.claude/rules/nestjs.md).
@@ -98,6 +104,7 @@ export async function createTestApp(): Promise<TestApp> {
     const conn: ClientConnection = {
       socket,
       events: [],
+      presence: [],
       ready: [],
       lost: 0,
       waitFor: async (predicate, timeoutMs = 8000) => {
@@ -109,7 +116,7 @@ export async function createTestApp(): Promise<TestApp> {
       },
       close: () => socket.close(),
     };
-    socket.on('evento', (event) => conn.events.push(event));
+    socket.on('evento', (event) => (event.tipo === 'presenca_alterada' ? conn.presence : conn.events).push(event));
     socket.on('pronto', (message) => conn.ready.push(message));
     socket.on('perdido', () => conn.lost++);
     socket.on('disconnect', (reason) => (conn.disconnectReason = reason));

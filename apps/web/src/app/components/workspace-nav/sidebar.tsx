@@ -8,9 +8,9 @@ import useSWR from "swr";
 import { CreateChannelDialog } from "@/app/components/conversation/create-channel-dialog";
 import { PeopleSearchDialog } from "@/app/components/conversation/people-search-dialog";
 import { ConnectionIndicator } from "@/app/components/realtime/connection-indicator";
-import { Avatar } from "@/app/components/ui/avatar";
 import { Button } from "@/app/components/ui/button";
 import { CountBadge } from "@/app/components/ui/count-badge";
+import { PresenceAvatar } from "@/app/components/ui/presence-dot";
 import { StatusEmoji } from "@/app/components/ui/status-emoji";
 import { cn } from "@/app/utils/cn";
 import { conversationPath, type ConversationList, type ConversationListItem } from "@/lib/conversations";
@@ -36,7 +36,11 @@ function ConversationLink({ conversation }: { conversation: ConversationListItem
         unread && !active && "font-black text-sidebar-fg-strong",
       )}
     >
-      {conversation.tipo === "direta" ? <Avatar name={nome} size="xs" /> : <Icon size={16} aria-hidden />}
+      {conversation.tipo === "direta" ? (
+        <PresenceAvatar personId={conversation.pessoa_id} name={nome} presence={conversation.presenca} size="xs" backdrop="sidebar" />
+      ) : (
+        <Icon size={16} aria-hidden />
+      )}
       {/* Os selos são só visuais; o texto `sr-only` diz as contagens por extenso e faz parte do nome acessível (não é `aria-label`, que contrariaria o texto visível: WCAG 2.5.3). */}
       <span className="flex min-w-0 flex-1 items-center gap-1.5">
         <span className="truncate">{nome}</span>
@@ -88,7 +92,9 @@ const LIST_KEY = "conversas";
 function useConversationList(initial: ConversationList | null) {
   const { data, mutate } = useSWR<ConversationList | null>(LIST_KEY, null, { fallbackData: initial });
   useEffect(() => {
-    void mutate(initial, { revalidate: false });
+    // Uma releitura pode ter saído antes de a leitura da conversa aberta ser gravada: ela não ganha selo.
+    const open = initial && [...initial.canais_publicos, ...initial.canais_privados, ...initial.diretas].find((item) => isReadingConversation(item.id));
+    void mutate(initial && open ? setCounts(initial, open.id, { nao_lidas: 0, mencoes: 0 }) : initial, { revalidate: false });
   }, [initial, mutate]);
   useEffect(() => {
     const client = getRealtimeClient();

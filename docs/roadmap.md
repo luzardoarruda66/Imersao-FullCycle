@@ -135,7 +135,7 @@ Legenda: `A --> B` quer dizer que B depende de A. O status fica só nas tabelas 
 | FD-05 | Worker, fila e S3 | Enfileirar um pedido demorado, consumi-lo no Worker, gravar o arquivo no S3 e baixá-lo por URL assinada | FD-04 | LLD, Questões em aberto, "Estrutura e bibliotecas": fila; PDF. "Valores, configuração e ambiente": endereço da URL assinada no local. HLD, Questões em aberto: retenção dos PDFs | — | Pendente |
 | FD-06 | Banco de negócio | Carregar dados de vendas de exemplo pelo script e consultá-los com o usuário só leitura | FD-01 | — | — | Pendente |
 | FD-07 | Avaliação do agente | Rodar os 73 casos e comparar versões de prompt e de modelo antes de trocar | F1-09, F1-10, F1-11 | HLD, Questões em aberto: quando roda a avaliação e se bloqueia a implantação | — | Pendente |
-| FD-08 | CI | Ver os testes e a conferência dos snapshots OpenAPI rodarem em cada PR | FD-01 | — | [PRD](fd-08-ci/prd.md) ([issue #94](https://github.com/luzardoarruda66/Imersao-FullCycle/issues/94)); [spec](fd-08-ci/spec.md) ([issue #97](https://github.com/luzardoarruda66/Imersao-FullCycle/issues/97)); tarefas: issues #98 a #100 | Especificada |
+| FD-08 | CI | Ver os testes e a conferência dos snapshots OpenAPI rodarem em cada PR | FD-01 | — | [PRD](fd-08-ci/prd.md) ([issue #94](https://github.com/luzardoarruda66/Imersao-FullCycle/issues/94)); [spec](fd-08-ci/spec.md) ([issue #97](https://github.com/luzardoarruda66/Imersao-FullCycle/issues/97)); tarefas: issues #98 a #100 | Concluída |
 | FD-09 | Produção | Implantar na PaaS por pipeline, com HTTPS e volta automática à versão anterior | FD-08 | HLD, Questões em aberto: qual PaaS; orçamento; dimensionamento; alertas | — | Pendente |
 
 ## Fase 1 — fechar o MVP

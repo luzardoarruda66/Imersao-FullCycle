@@ -622,7 +622,7 @@ O que substitui cada serviço de produção está no HLD, seção 9, "Implantaç
   dois lados disputarem a mesma pasta.
 - **Testes:** os testes E2E da API do chat usam um banco `chat_test`, que o setup dos testes
   cria e migra. Os testes unitários e de componente do `web` rodam no próprio contêiner `web`,
-  sem navegador. Os testes de navegador rodam num serviço `e2e` do Compose, com a imagem oficial
+  sem navegador. A CI repete essas conferências a cada PR (`AGENTS.md` da raiz, "CI"). Os testes de navegador rodam num serviço `e2e` do Compose, com a imagem oficial
   do Playwright, atrás de um `profile` para não subir por padrão; `scripts/e2e.sh` cria as contas de teste com o comando `contas`, roda a suíte e, num segundo passo, para a `chat-api` para provar a porta "Erro de sessão".
 - **Bancos e usuários:** uma instância de Postgres com os três bancos, criados na primeira subida
   por `docker/postgres/init.sql`.

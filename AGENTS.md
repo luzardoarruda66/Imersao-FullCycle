@@ -79,6 +79,16 @@ Depois do conserto, rode a instalação de novo no contêiner, com `docker compo
 
 O serviço `e2e` (imagem oficial do Playwright) fica atrás do `profile` `e2e` e não sobe por padrão. Rode `./scripts/e2e.sh`; o detalhe está no `apps/web/AGENTS.md`.
 
+### CI
+
+O GitHub Actions (`.github/workflows/ci.yml`) roda em todo PR para a `main` e em cada push nela, nos contêineres do Compose, as conferências `chat-events`, `chat-api`, `web` e `navegador`. Para rodar uma delas na máquina, com o ambiente parado ou ocioso (o build do `web` reescreve o `.next` do servidor de desenvolvimento):
+
+```bash
+./scripts/ci.sh <chat-events|chat-api|web|navegador>
+```
+
+Na falha do `navegador`, os rastros do Playwright e os logs das aplicações ficam no artefato `navegador` da execução. Não há repetição automática de teste. Os nomes das quatro conferências são o contrato com a proteção da `main`: ao renomear um job, atualize o `scripts/proteger-main.sh` e aplique-o de novo.
+
 ### Rede entre serviços
 
 Na conexão entre serviços (banco, storage), seja em variável de ambiente, arquivo de configuração ou código, **o host é sempre o nome do serviço do Compose**, como na coluna "Endereço entre contêineres" da tabela, e nunca `localhost` nem `127.0.0.1`: dentro de um contêiner, `localhost` é o próprio contêiner.
@@ -96,6 +106,7 @@ O Figma é a ferramenta de design do projeto, acessada pelo servidor MCP do plug
 ## Convenções de Git
 
 - **Branch principal:** `main`. Nunca faça commit direto nela.
+- **Proteção da `main`:** o GitHub só aceita merge por PR com as quatro conferências da CI verdes, inclusive de administradores, sem exigir revisão aprovada. O comando que aplica a proteção e o que a desfaz estão no `scripts/proteger-main.sh`; rodar qualquer um dos dois exige a confirmação do usuário.
 - **Branches de trabalho:** `feature/*`, `bugfix/*`, `hotfix/*` e `docs/*`, criadas a partir da `main` e integradas por pull request.
 - **Commits:** mensagens curtas e descritivas, focadas no porquê da mudança.
 - **Merge:** o merge é decisão do usuário. O agente só o faz quando o usuário autoriza expressamente aquele PR ou aquela tarefa. Sem autorização expressa, o agente não faz o merge, e uma negação do `gh pr merge` não se contorna por outro caminho.

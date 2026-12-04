@@ -751,6 +751,46 @@
         ]
       }
     },
+    "/v1/notificacoes": {
+      "get": {
+        "operationId": "NotificationsController_list",
+        "parameters": [
+          {
+            "name": "aba",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "todas",
+              "type": "string",
+              "enum": [
+                "todas",
+                "mencoes",
+                "diretas"
+              ]
+            }
+          },
+          {
+            "name": "antes",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Uma página das notificações de quem pede, por aba, da mais recente à mais antiga",
+        "tags": [
+          "notificacoes"
+        ]
+      }
+    },
     "/v1/eu/perfil": {
       "put": {
         "operationId": "ProfileController_update",

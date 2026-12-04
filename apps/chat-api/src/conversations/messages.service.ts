@@ -4,12 +4,14 @@ import type { ChatMessage, ReadCounts } from 'chat-events';
 import { DataSource, type EntityManager } from 'typeorm';
 import { v7 as uuidv7 } from 'uuid';
 import { Clock } from '../clock.js';
-import { EDIT_WINDOW_MS, MESSAGES_PER_PAGE, QUOTE_EXCERPT_MAX } from '../config/values.js';
+import { EDIT_WINDOW_MS, MESSAGES_PER_PAGE } from '../config/values.js';
 import { MentionEntity } from '../database/entities/mention.entity.js';
 import { MessageEntity } from '../database/entities/message.entity.js';
 import { AppError } from '../errors/app-error.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { ConversationAccessService, UUID } from './conversation-access.service.js';
 import { ConversationEvents } from './conversation-events.service.js';
+import { excerptOf } from './excerpt.js';
 import { MentionsService, type MentionRef } from './mentions.service.js';
 
 export interface MessagePage {
@@ -30,6 +32,7 @@ export class MessagesService {
     private readonly access: ConversationAccessService,
     private readonly events: ConversationEvents,
     private readonly mentions: MentionsService,
+    private readonly notifications: NotificationsService,
     private readonly clock: Clock,
   ) {}
 
@@ -62,7 +65,7 @@ export class MessagesService {
   }
 
   /**
-   * Grava a mensagem e as menções e soma 1 a `nao_lidas` de cada participante que não é o autor, e 1 a `mencoes` de
+   * Grava a mensagem, as menções e as notificações e soma 1 a `nao_lidas` de cada participante que não é o autor, e 1 a `mencoes` de
    * cada mencionado, na mesma transação e num único comando (incremento no próprio `UPDATE`, sem ler antes). O evento
    * sai só depois do commit (ADR 0025). Um `sendId` que o autor já usou devolve a mensagem gravada, sem gravar,
    * contar nem publicar de novo.
@@ -101,6 +104,13 @@ export class MessagesService {
       if (mentioned.length > 0) {
         await manager.insert(MentionEntity, mentioned.map((mention) => ({ messageId: id, personId: mention.id, createdAt })));
       }
+      await this.notifications.createForMessage(manager, {
+        messageId: id,
+        createdAt,
+        direct: conversation.type === 'direta',
+        others,
+        mentionedIds,
+      });
       const counts = new Map<string, ReadCounts>();
       if (others.length > 0) {
         const rows = await manager.query<CountRow[]>(
@@ -443,12 +453,6 @@ const quoteColumns = (quote: QuoteSource | null): Partial<MessageRow> =>
         quote_author_emoji: quote.author_emoji,
       }
     : {};
-
-/** O trecho da citação: até `QUOTE_EXCERPT_MAX` caracteres (de verdade, sem partir um emoji), com reticências se cortou. */
-function excerptOf(text: string): string {
-  const characters = Array.from(text);
-  return characters.length <= QUOTE_EXCERPT_MAX ? text : `${characters.slice(0, QUOTE_EXCERPT_MAX).join('')}…`;
-}
 
 function toQuote(row: MessageRow): ChatMessage['citacao'] {
   if (!row.quote_id) return null;

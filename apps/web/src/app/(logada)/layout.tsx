@@ -34,7 +34,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
       <RealtimeConnection />
       <Rail profile={session.member.perfil} markedAway={session.member.ausente_manual} />
       <Sidebar list={list.kind === "ok" ? list.data : null} />
-      <main aria-label="Conversa" className="flex min-w-0 flex-1 flex-col bg-surface">
+      <main className="flex min-w-0 flex-1 flex-col bg-surface">
         {children}
       </main>
     </div>

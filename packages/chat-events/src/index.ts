@@ -53,6 +53,29 @@ export const chatMessageSchema = z.object({
 });
 export type ChatMessage = z.infer<typeof chatMessageSchema>;
 
+/** As abas de Atividade que listam notificações. */
+export const notificationTabSchema = z.enum(['todas', 'mencoes', 'diretas']);
+export type NotificationTab = z.infer<typeof notificationTabSchema>;
+
+/**
+ * Uma notificação como a API do chat a devolve. `tipo` diz a origem (a F1-10 acrescenta a tarefa); o `trecho` é do
+ * texto atual da mensagem.
+ */
+export const notificationSchema = z.object({
+  id: z.string().min(1),
+  tipo: z.literal('mensagem'),
+  mencao: z.boolean(),
+  direta: z.boolean(),
+  /** Na conversa direta, o `nome` é o da outra pessoa. */
+  conversa: z.object({ id: z.string().min(1), tipo: z.enum(['canal_publico', 'canal_privado', 'direta']), nome: z.string() }),
+  mensagem_id: z.string().min(1),
+  autor: memberRefSchema,
+  trecho: z.string(),
+  criada_em: z.string().min(1),
+  lida: z.boolean(),
+});
+export type Notification = z.infer<typeof notificationSchema>;
+
 /** Disponível (`online`) ou ausente, como a API calcula. */
 export const presenceSchema = z.enum(['online', 'ausente']);
 export type Presence = z.infer<typeof presenceSchema>;

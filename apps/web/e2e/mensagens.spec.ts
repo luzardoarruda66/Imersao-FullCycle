@@ -2,6 +2,9 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page } from "@playwright/test";
 import { account, createChannel, displayName, expect, openSession, test } from "./fixtures";
 
+// Os cenários reaproveitam as contas de `canais` e `tempo`: uma conta a mais pesa no `limite de membros para o
+// "digitando"` (LLD, "Valores e configuração"), que no canal público conta todos os membros do ambiente.
+
 /** Um nome de canal por execução: o banco de desenvolvimento guarda os canais de uma rodada para a outra. */
 const unique = (prefix: string) => `${prefix}-${Date.now().toString(36)}`;
 
@@ -63,8 +66,8 @@ async function chooseByArrows(page: Page, action: string) {
 async function expectNoViolations(page: Page, state: string, { portal = false } = {}) {
   // Uma animação de entrada pela metade (opacidade parcial) falsearia o contraste.
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished)));
-  // O menu do Radix é montado no `body`, fora dos marcos da página, e a regra `region` (boa prática, não critério do
-  // WCAG) o acusa; só nesse estado ela fica de fora.
+  // O menu e a dica do Radix são montados no `body`, fora dos marcos da página, e a regra `region` (boa prática, não
+  // critério do WCAG) os acusa; só nos estados com eles abertos ela fica de fora.
   const { violations } = await new AxeBuilder({ page }).disableRules(portal ? ["region"] : []).analyze();
   expect(violations, `axe: ${state}`).toEqual([]);
 }
@@ -73,7 +76,7 @@ test.describe("Menção, citação e edição", () => {
   test("dois membros: a menção soma no contador, a citação leva à original, a edição e a exclusão chegam ao vivo", async ({ browser }) => {
     const name = unique("acoes");
     const away = unique("fora");
-    const [ana, bia] = await Promise.all([openSession(browser, account("acoes-a")), openSession(browser, account("acoes-b"))]);
+    const [ana, bia] = await Promise.all([openSession(browser, account("canais-a")), openSession(browser, account("canais-b"))]);
 
     await createChannel(ana, name, "Público");
     await createChannel(ana, away, "Público");
@@ -81,21 +84,33 @@ test.describe("Menção, citação e edição", () => {
     await open(bia, away);
     await open(ana, name);
 
+    // A lista de `@` com vários resultados rola; as linhas não encolhem para caber (36 px, como no frame).
+    await composer(ana).pressSequentially("@e2e");
+    const options = ana.getByRole("option");
+    await expect(options.nth(8)).toBeAttached();
+    expect((await options.first().boundingBox())?.height).toBe(36);
+    await composer(ana).fill("");
+
     // 1. Menção: o contador de menções da outra pessoa sobe.
-    await sendMentioning(ana, "veja isto", "acoes-b", "por favor");
-    const original = "veja isto @e2e-acoes-b por favor";
+    await sendMentioning(ana, "veja isto", "canais-b", "por favor");
+    const original = "veja isto @e2e-canais-b por favor";
     await expect(link(bia, name, "1 não lida, 1 menção")).toBeVisible();
     await open(bia, name);
-    await expect(message(bia, original).getByText("@e2e-acoes-b", { exact: true })).toBeVisible();
+    await expect(message(bia, original).getByText("@e2e-canais-b", { exact: true })).toBeVisible();
     await expect(link(bia, name)).toBeVisible();
+    // A linha que menciona quem lê fica destacada, e o destaque não derruba o contraste, nos dois temas.
+    for (const colorScheme of ["light", "dark"] as const) {
+      await bia.emulateMedia({ colorScheme });
+      await expectNoViolations(bia, `mensagem que menciona quem lê, tema ${colorScheme}`);
+    }
 
     // 2. Citação: Bia responde citando, Ana vê o trecho e o clique leva à original.
     await chooseAction(message(bia, original), "Citar");
-    await expect(bia.getByRole("group", { name: "Citação" })).toContainText(`Citando ${displayName("acoes-a")}`);
+    await expect(bia.getByRole("group", { name: "Citação" })).toContainText(`Citando ${displayName("canais-a")}`);
     await composer(bia).pressSequentially("respondendo");
     await composer(bia).press("Enter");
     const reply = message(ana, "respondendo");
-    const quote = reply.getByRole("button", { name: new RegExp(`^Ir para a mensagem de ${displayName("acoes-a")}`) });
+    const quote = reply.getByRole("button", { name: new RegExp(`^Ir para a mensagem de ${displayName("canais-a")}`) });
     await expect(quote).toContainText(original);
     await quote.click();
     await expect(message(ana, original)).toBeFocused();
@@ -103,7 +118,7 @@ test.describe("Menção, citação e edição", () => {
     // 3. Edição: Bia vê "(editada)" sem recarregar, e o trecho da citação acompanha.
     await chooseAction(message(ana, original), "Editar");
     const editor = ana.getByRole("textbox", { name: "Editar mensagem" });
-    await editor.fill("texto corrigido @e2e-acoes-b");
+    await editor.fill("texto corrigido @e2e-canais-b");
     await editor.press("Enter");
     await expect(editor).toHaveCount(0);
     await expect(message(bia, "texto corrigido")).toContainText("(editada)");
@@ -115,7 +130,7 @@ test.describe("Menção, citação e edição", () => {
     await composer(ana).fill("fica por ler");
     await composer(ana).press("Enter");
     await expect(composer(ana)).toHaveValue("");
-    await sendMentioning(ana, "vai sumir", "acoes-b", "já");
+    await sendMentioning(ana, "vai sumir", "canais-b", "já");
     await expect(link(bia, name, "2 não lidas, 1 menção")).toBeVisible();
     await chooseAction(message(ana, "vai sumir"), "Apagar");
     await ana.getByRole("alertdialog").getByRole("button", { name: "Apagar" }).click();
@@ -136,7 +151,7 @@ test.describe("Menção, citação e edição", () => {
 
   test("o fluxo todo só pelo teclado, sem violação do axe", async ({ browser }) => {
     const name = unique("teclas");
-    const [ana, bia] = await Promise.all([openSession(browser, account("acoes-c")), openSession(browser, account("acoes-d"))]);
+    const [ana, bia] = await Promise.all([openSession(browser, account("tempo-a")), openSession(browser, account("tempo-b"))]);
     await ana.context().grantPermissions(["clipboard-read", "clipboard-write"]);
 
     // O canal é preparação do cenário; daqui em diante, só teclado.
@@ -148,14 +163,14 @@ test.describe("Menção, citação e edição", () => {
 
     // Menção: `@`, setas e Enter.
     await tabTo(ana, composer(ana));
-    await ana.keyboard.type("olá @e2e-acoes-d");
-    await expect(ana.getByRole("option", { name: new RegExp(displayName("acoes-d")) })).toHaveAttribute("aria-selected", "true");
+    await ana.keyboard.type("olá @e2e-tempo-b");
+    await expect(ana.getByRole("option", { name: new RegExp(displayName("tempo-b")) })).toHaveAttribute("aria-selected", "true");
     await expectNoViolations(ana, "lista de @ aberta");
     await ana.keyboard.press("Enter");
-    await expect(composer(ana)).toHaveValue("olá @e2e-acoes-d ");
+    await expect(composer(ana)).toHaveValue("olá @e2e-tempo-b ");
     await ana.keyboard.type("tudo bem?");
     await ana.keyboard.press("Enter");
-    const original = "olá @e2e-acoes-d tudo bem?";
+    const original = "olá @e2e-tempo-b tudo bem?";
     await expect(message(bia, original)).toBeVisible();
     await expect(composer(ana)).toHaveValue("");
 
@@ -186,6 +201,23 @@ test.describe("Menção, citação e edição", () => {
     await chooseByArrows(ana, "Copiar texto");
     await expect(ana.getByText("Texto copiado")).toBeVisible();
     expect(await ana.evaluate(() => navigator.clipboard.readText())).toBe(original);
+    // O aviso segue o tema e a fonte do produto.
+    await ana.emulateMedia({ colorScheme: "dark" });
+    await expect
+      .poll(() =>
+        ana.locator("[data-sonner-toast]").evaluate((toast) => {
+          const probe = document.body.appendChild(document.createElement("div"));
+          probe.style.background = "var(--surface-raised)";
+          const raised = getComputedStyle(probe).backgroundColor;
+          probe.remove();
+          const style = getComputedStyle(toast);
+          return { fundo: style.backgroundColor === raised, fonte: style.fontFamily === getComputedStyle(document.body).fontFamily };
+        }),
+      )
+      .toEqual({ fundo: true, fonte: true });
+    // O foco volta a "Mais ações", e a dica dele é montada no `body`, como o menu.
+    await expectNoViolations(ana, "aviso de texto copiado, tema escuro", { portal: true });
+    await ana.emulateMedia({ colorScheme: "light" });
 
     // Editar: Esc cancela e o foco fica na mensagem; Enter salva, e o foco também.
     const more = () => ana.locator('li[id^="mensagem-"]').first().getByRole("button", { name: "Mais ações" });

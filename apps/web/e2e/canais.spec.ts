@@ -106,14 +106,14 @@ test.describe("Canais e conversas diretas", () => {
 
     // Tab até o canal na lateral, Enter para abrir.
     const link = page.getByRole("link", { name });
-    for (let i = 0; i < 40 && !(await link.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+    for (let i = 0; i < 600 && !(await link.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
     await expect(link).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 
     // Tab até o campo de mensagem, escreve e envia com Enter.
     const field = page.getByRole("textbox", { name: `Mensagem para #${name}` });
-    for (let i = 0; i < 40 && !(await field.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+    for (let i = 0; i < 600 && !(await field.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
     await expect(field).toBeFocused();
     await page.keyboard.type("mensagem só pelo teclado");
     await page.keyboard.press("Enter");

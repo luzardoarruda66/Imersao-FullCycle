@@ -36,7 +36,8 @@ export function UserMenu({ profile: read, markedAway = false }: { profile: Perso
 
   return (
     <>
-      <DropdownMenu>
+      {/* Não modal: o menu modal do Radix marca o resto da página com `aria-hidden`, com controles focáveis dentro (axe). */}
+      <DropdownMenu modal={false}>
         {/* O nome vem do conteúdo (texto só para leitor de tela), e não de `aria-label`: com as iniciais visíveis no botão,
             o `aria-label` as deixaria fora do nome acessível (regra `label-content-name-mismatch` do axe). */}
         <DropdownMenuTrigger className="rounded-item transition-opacity duration-100 hover:opacity-80">

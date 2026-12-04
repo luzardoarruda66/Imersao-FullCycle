@@ -73,4 +73,20 @@ describe("MessageActions", () => {
     await user.click(screen.getByRole("button", { name: "Mais ações" }));
     expect(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Editar" })).toBeInTheDocument();
   });
+
+  // axe `aria-hidden-focus`: um menu modal esconde o resto da página do leitor de tela, com botões focáveis dentro.
+  it("com o menu aberto, o resto da página não fica escondido com controles focáveis dentro", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <nav>
+          <button type="button">Outra parte da tela</button>
+        </nav>
+        <MessageActions actions={[copy()]} />
+      </>,
+    );
+    await user.click(screen.getByRole("button", { name: "Mais ações" }));
+    await screen.findByRole("menu");
+    expect(screen.getByRole("button", { name: "Outra parte da tela" }).closest('[aria-hidden="true"]')).toBeNull();
+  });
 });

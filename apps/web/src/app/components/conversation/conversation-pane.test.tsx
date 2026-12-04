@@ -95,6 +95,20 @@ describe("ConversationPane: exclusão", () => {
     expect(screen.getByText("texto 1")).toBeInTheDocument();
   });
 
+  it("fechar o diálogo, cancelando ou apagando, deixa o foco na mensagem, para o teclado seguir dali", async () => {
+    const m = mine(1);
+    delAction.mockResolvedValue({ status: "deleted", message: deletedOf(m) });
+    const user = userEvent.setup();
+    render(deletable([m]));
+    await askToDelete(user);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(document.getElementById("mensagem-m1")).toHaveFocus());
+    await askToDelete(user);
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Apagar" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(document.getElementById("mensagem-m1")).toHaveFocus());
+  });
+
   it("confirmar apaga: a mensagem vira \"Mensagem apagada\", sem texto nem barra de ações, e o diálogo fecha", async () => {
     const original = mine(1);
     delAction.mockResolvedValue({ status: "deleted", message: deletedOf(original) });
@@ -212,6 +226,20 @@ describe("ConversationPane: edição", () => {
     expect(await screen.findByText(/texto corrigido/)).toBeInTheDocument();
     expect(screen.getByText("(editada)")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Editar mensagem" })).not.toBeInTheDocument();
+  });
+
+  it("sair da edição, salvando ou com Esc, deixa o foco na mensagem, para o teclado seguir dali", async () => {
+    const original = mine(1);
+    editAction.mockResolvedValue({ status: "edited", message: editedOf(original, "texto corrigido") });
+    const user = userEvent.setup();
+    render(editablePane([original]));
+    await user.click(screen.getByRole("button", { name: "Editar" }));
+    await user.keyboard("{Escape}");
+    expect(document.getElementById("mensagem-m1")).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Editar" }));
+    await user.keyboard(" corrigido{Enter}");
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Editar mensagem" })).not.toBeInTheDocument());
+    expect(document.getElementById("mensagem-m1")).toHaveFocus();
   });
 
   it("Esc cancela a edição sem chamar a API, e só uma mensagem fica em edição por vez", async () => {

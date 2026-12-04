@@ -18,6 +18,7 @@ export function ConfirmDialog({
   pending = false,
   error,
   onConfirm,
+  onCloseAutoFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -30,12 +31,15 @@ export function ConfirmDialog({
   pending?: boolean;
   error?: string;
   onConfirm: () => void;
+  /** Para onde vai o foco ao fechar, quando o diálogo não foi aberto por um botão que continue na tela. */
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   return (
     <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
       <AlertDialog.Portal>
         <AlertDialog.Overlay className="fixed inset-0 z-40 animate-fade-in bg-surface-overlay" />
         <AlertDialog.Content
+          onCloseAutoFocus={onCloseAutoFocus}
           onEscapeKeyDown={(event) => {
             if (pending) event.preventDefault();
           }}

@@ -42,7 +42,8 @@ export function MessageActions({ actions }: { actions: MessageAction[] }) {
         .map((item) => (
           <IconButton key={item.id} icon={item.icon} label={item.label} onClick={item.onSelect} />
         ))}
-      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+      {/* Não modal: o menu modal do Radix marca o resto da página com `aria-hidden`, com botões focáveis dentro (axe). */}
+      <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           <IconButton icon={Ellipsis} label="Mais ações" />
         </DropdownMenuTrigger>

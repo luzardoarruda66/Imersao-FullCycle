@@ -15,7 +15,7 @@ describe('Snapshot OpenAPI', () => {
     const stored = JSON.parse(readFileSync(join(import.meta.dirname, '../openapi.json'), 'utf8'));
     expect(stored).toEqual(generated);
     expect(Object.keys(generated.paths)).toEqual([
-      '/v1/sessoes',
+      '/v1/sessoes-sonda',
       '/v1/sessoes/atual',
       '/v1/eu',
       '/v1/eu/senha',

@@ -6,13 +6,13 @@ import { useRouter } from "next/navigation";
 import { useActionState, useRef, useState, useTransition } from "react";
 import useSWR from "swr";
 import { openDirectAction, type OpenDirectState } from "@/app/actions/conversations";
-import { Avatar } from "@/app/components/ui/avatar";
 import { Button, buttonVariants } from "@/app/components/ui/button";
 import { Dialog, DialogContent } from "@/app/components/ui/dialog";
 import { EmptyState } from "@/app/components/ui/empty-state";
 import { Input } from "@/app/components/ui/field";
 import { Skeleton } from "@/app/components/ui/skeleton";
 import { Spinner } from "@/app/components/ui/spinner";
+import { PresenceAvatar } from "@/app/components/ui/presence-dot";
 import { StatusEmoji } from "@/app/components/ui/status-emoji";
 import { cn } from "@/app/utils/cn";
 import { useMember } from "@/lib/live-profiles";
@@ -35,7 +35,7 @@ function PersonName({ person }: { person: PersonSummary }) {
   const { nome, emoji } = useMember(person.id, person.nome, person.emoji);
   return (
     <>
-      <Avatar name={nome} />
+      <PresenceAvatar personId={person.id} name={nome} presence={person.presenca} backdrop="raised" />
       <span className="flex min-w-0 flex-col">
         <span className="flex min-w-0 items-center gap-1 text-body font-bold text-fg">
           <span className="truncate">{nome}</span>
@@ -221,7 +221,7 @@ function SearchBody() {
   );
 }
 
-/** Busca de pessoas para abrir uma conversa direta (frames `Pessoas / Buscar / ...`): nome ou @usuário, sem presença. */
+/** Busca de pessoas para abrir uma conversa direta (frames `Pessoas / Buscar / ...`): nome ou @usuário, com a presença de cada pessoa. */
 export function PeopleSearchDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

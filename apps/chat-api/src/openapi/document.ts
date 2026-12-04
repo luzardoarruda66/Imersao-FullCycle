@@ -38,7 +38,7 @@ export function buildOpenApiDocument(app: INestApplication) {
     },
     Perfil: {
       type: 'object',
-      required: ['id', 'nome', 'usuario', 'cargo', 'telefone', 'emoji', 'status'],
+      required: ['id', 'nome', 'usuario', 'cargo', 'telefone', 'emoji', 'status', 'presenca'],
       properties: {
         id: { type: 'string', format: 'uuid' },
         nome: { type: 'string' },
@@ -47,6 +47,7 @@ export function buildOpenApiDocument(app: INestApplication) {
         telefone: { type: 'string', nullable: true },
         emoji: { type: 'string', nullable: true, enum: [...STATUS_EMOJIS, null] },
         status: { type: 'string', nullable: true },
+        presenca: { type: 'string', enum: ['online', 'ausente'] },
       },
     },
     MembroComPerfil: {

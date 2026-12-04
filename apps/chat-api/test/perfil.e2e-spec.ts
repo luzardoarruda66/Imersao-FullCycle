@@ -22,7 +22,7 @@ describe('Editar o próprio Perfil (e2e HTTP)', () => {
   it('salva os cinco campos, aparados, e os devolve a quem olha o Perfil e à própria pessoa', async () => {
     const res = await save(ana, { nome: '  Ana Souza ', cargo: ' Engenheira ', telefone: ' +55 11 98888-0001 ', emoji: '🎧', status: '  Focada ' });
     expect(res.status).toBe(200);
-    const expected = { id: ana.id, usuario: 'ana', ...full };
+    const expected = { id: ana.id, usuario: 'ana', ...full, presenca: 'ausente' };
     expect(res.body).toEqual(expected);
     expect(await profileOf(ana)).toEqual(expected);
     const me = (await as(t, ana.sid).get('/v1/eu')).body;

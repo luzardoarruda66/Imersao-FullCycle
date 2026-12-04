@@ -140,6 +140,12 @@ describe('chat-events', () => {
     expect(chatMessageSchema.parse({ ...message, autor: { ...message.autor, emoji: '🌴' } }).autor.emoji).toBe('🌴');
   });
 
+  it('valida a presença alterada, que só sai ao vivo', () => {
+    expect(chatEventDraftSchema.safeParse({ tipo: 'presenca_alterada', dados: { id: 'p1', presenca: 'online' } }).success).toBe(true);
+    expect(chatEventDraftSchema.safeParse({ tipo: 'presenca_alterada', dados: { id: 'p1', presenca: 'ocupado' } }).success).toBe(false);
+    expect(isLiveOnly('presenca_alterada')).toBe(true);
+  });
+
   it('valida as contagens', () => {
     expect(readCountsSchema.parse({ nao_lidas: 2, mencoes: 0 })).toEqual({ nao_lidas: 2, mencoes: 0 });
     expect(readCountsSchema.safeParse({ nao_lidas: 2.5, mencoes: 0 }).success).toBe(false);

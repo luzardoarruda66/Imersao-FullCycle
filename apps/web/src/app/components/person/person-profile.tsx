@@ -1,7 +1,9 @@
 "use client";
 
 import { Avatar } from "@/app/components/ui/avatar";
+import { PRESENCE_LABELS, PresenceDot } from "@/app/components/ui/presence-dot";
 import { useLiveProfile } from "@/lib/live-profiles";
+import { usePresence } from "@/lib/presence";
 import type { PersonProfile as Profile } from "@/lib/people";
 import { cn } from "@/app/utils/cn";
 import { OpenDirectButton } from "./open-direct-button";
@@ -22,11 +24,12 @@ function Field({ label, value }: { label: string; value: string | null }) {
 
 /**
  * Página de Perfil (frames `Pessoas / Perfil / ...`): nome, @usuário, cargo, telefone e status de um membro.
- * Sem e-mail, sem presença e sem edição aqui (a do próprio Perfil abre pelo menu do usuário). O botão de
+ * Com a presença sob o @usuário; sem e-mail e sem edição aqui (a do próprio Perfil abre pelo menu do usuário). O botão de
  * conversa direta só aparece no Perfil de outra pessoa: a conversa direta consigo mesmo é recusada (F1-02).
  */
 export function PersonProfile({ person: read, isSelf }: { person: Profile; isSelf: boolean }) {
   const person = useLiveProfile(read.id) ?? read;
+  const presence = usePresence(read.id, read.presenca);
   return (
     <>
       <ProfileHeader />
@@ -37,6 +40,12 @@ export function PersonProfile({ person: read, isSelf }: { person: Profile; isSel
             <div className="flex min-w-0 flex-col gap-1">
               <h2 className="truncate text-heading font-black text-fg">{person.nome}</h2>
               <p className="text-small text-fg-muted">@{person.usuario}</p>
+              {presence && (
+                <p className="flex items-center gap-1.5 text-small text-fg-muted">
+                  <PresenceDot presence={presence} decorative />
+                  {PRESENCE_LABELS[presence]}
+                </p>
+              )}
             </div>
           </div>
           <hr className="border-border-subtle" />

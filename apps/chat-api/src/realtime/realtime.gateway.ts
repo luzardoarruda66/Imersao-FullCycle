@@ -8,6 +8,7 @@ import { TypeOrmSessionStore } from '../auth/typeorm-session.store.js';
 import type { Member } from '../auth/member.js';
 import { Clock } from '../clock.js';
 import type { Env } from '../config/env.js';
+import { PresenceService } from '../presence/presence.service.js';
 import { SESSION_CHECK_INTERVAL_MS, SESSION_IDLE_MS } from '../config/values.js';
 import { ClientMessageRouter } from './client-message-router.js';
 import { ConnectionRegistry, type Connection, personRoom, replayRoom } from './connection-registry.js';
@@ -37,6 +38,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnMo
     private readonly sessions: TypeOrmSessionStore,
     private readonly clock: Clock,
     private readonly router: ClientMessageRouter,
+    private readonly presence: PresenceService,
   ) {}
 
   afterInit(server: Server) {
@@ -68,6 +70,8 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnMo
     const { personId, sessionId } = socket.data as { personId: string; sessionId: string };
     const connection: Connection = { socket, personId, sessionId, buffer: [] };
     this.connections.add(connection);
+    this.presence.connected(personId);
+    socket.once('disconnect', () => this.presence.disconnected(personId));
     // Na sala da pessoa desde o início; a sala de reposição a deixa fora da entrega ao vivo até a reposição acabar.
     await socket.join([personRoom(personId), replayRoom(personId)]);
     socket.on('disconnect', () => this.connections.remove(connection));

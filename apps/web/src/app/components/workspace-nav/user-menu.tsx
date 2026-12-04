@@ -8,6 +8,7 @@ import { signOutAction } from "@/app/actions/session";
 import { ChangePasswordDialog } from "@/app/components/auth/change-password-dialog";
 import { EditProfileDialog } from "@/app/components/profile/edit-profile-dialog";
 import { Avatar } from "@/app/components/ui/avatar";
+import { PresenceAvatar } from "@/app/components/ui/presence-dot";
 import { StatusEmoji } from "@/app/components/ui/status-emoji";
 import {
   DropdownMenu,
@@ -35,7 +36,7 @@ export function UserMenu({ profile: read }: { profile: PersonProfile }) {
         {/* O nome vem do conteúdo (texto só para leitor de tela), e não de `aria-label`: com as iniciais visíveis no botão,
             o `aria-label` as deixaria fora do nome acessível (regra `label-content-name-mismatch` do axe). */}
         <DropdownMenuTrigger className="rounded-item transition-opacity duration-100 hover:opacity-80">
-          <Avatar name={name} />
+          <PresenceAvatar personId={read.id} name={name} presence={read.presenca} backdrop="chrome" />
           <span className="sr-only">Menu do usuário, {name}</span>
         </DropdownMenuTrigger>
         <DropdownMenuContent side="right" align="end" className="w-60">

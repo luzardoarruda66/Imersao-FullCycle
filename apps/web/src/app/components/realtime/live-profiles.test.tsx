@@ -44,16 +44,18 @@ describe("perfil_atualizado na tela", () => {
   });
 
   it("troca na conversa direta da lateral, no Perfil aberto e no avatar do trilho", () => {
-    const direct = { id: "c1", tipo: "direta" as const, nome: "Ana", pessoa_id: "p1", emoji: null, nao_lidas: 0, mencoes: 0 };
+    const direct = { id: "c1", tipo: "direta" as const, nome: "Ana", pessoa_id: "p1", emoji: null, presenca: "online" as const, nao_lidas: 0, mencoes: 0 };
     render(
       <>
         <Sidebar list={{ canais_publicos: [], canais_privados: [], diretas: [direct] }} />
-        <PersonProfile person={BEFORE} isSelf />
-        <UserMenu profile={BEFORE} />
+        <PersonProfile person={{ ...BEFORE, presenca: "online" }} isSelf />
+        <UserMenu profile={{ ...BEFORE, presenca: "online" }} />
       </>,
     );
     act(() => applyProfile(AFTER));
-    expect(screen.getByRole("link", { name: /Bruna Lima.*Palmeira/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Disponível.*Bruna Lima.*Palmeira/ })).toBeInTheDocument();
+    // A presença, que o evento de Perfil não traz, continua a da leitura.
+    expect(screen.getByText("Disponível")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Bruna Lima" })).toBeInTheDocument();
     expect(screen.getByText("🌴 De férias")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Menu do usuário, Bruna Lima/ })).toBeInTheDocument();

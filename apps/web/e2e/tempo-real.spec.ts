@@ -9,9 +9,10 @@ async function send(page: Page, text: string) {
   const field = page.getByRole("textbox", { name: /^Mensagem para/ });
   await field.fill(text);
   await submitMessage(page);
-  await expect(page.getByText(text, { exact: true })).toBeVisible();
-  // O campo só é limpo quando a Server Action volta: sem esperar, o próximo `fill` seria apagado por ela.
+  // O campo só é limpo quando a Server Action volta: sem esperar, o próximo `fill` seria apagado por ela. A mensagem
+  // pode chegar pelo tempo real antes disso, e aí o texto está na lista e no campo ao mesmo tempo.
   await expect(field).toHaveValue("");
+  await expect(page.getByText(text, { exact: true })).toBeVisible();
 }
 
 test.describe("Tempo real e não lidas", () => {

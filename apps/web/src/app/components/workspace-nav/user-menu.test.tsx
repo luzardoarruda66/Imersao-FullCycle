@@ -1,17 +1,49 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
-import { signOutAction } from "@/app/actions/session";
+import { setPresenceAction, signOutAction } from "@/app/actions/session";
+import { applyPresence, clearPresence } from "@/lib/presence";
 import { UserMenu } from "./user-menu";
 
 vi.mock("@/app/actions/session", () => ({
   signOutAction: vi.fn(),
+  setPresenceAction: vi.fn(),
   changePasswordAction: vi.fn(),
 }));
 vi.mock("@/app/actions/profile", () => ({ updateProfileAction: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const ana = { id: "p1", nome: "Ana Souza", usuario: "ana", cargo: null, telefone: null, emoji: null, status: null };
+
+describe("UserMenu e a presença", () => {
+  afterEach(() => act(() => clearPresence()));
+
+  const open = async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole("button", { name: /Menu do usuário/ }));
+
+  it.each([
+    [false, "online", "Disponível", "Definir como ausente", true],
+    [true, "ausente", "Ausente", "Definir como disponível", false],
+  ] as const)("com a marca %s, diz a presença e oferece o contrário, pelo teclado", async (markedAway, presenca, label, item, sent) => {
+    const user = userEvent.setup();
+    render(<UserMenu profile={{ ...ana, presenca }} markedAway={markedAway} />);
+    screen.getByRole("button", { name: /Menu do usuário/ }).focus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText(label)).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: item })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(setPresenceAction).toHaveBeenCalledWith(sent));
+  });
+
+  it("a marca feita em outra aba muda o item, e a falha aparece no aviso", async () => {
+    vi.mocked(setPresenceAction).mockResolvedValue({ error: "Não deu." });
+    const user = userEvent.setup();
+    render(<UserMenu profile={{ ...ana, presenca: "online" }} />);
+    act(() => applyPresence(ana.id, "ausente"));
+    await open(user);
+    await user.click(await screen.findByRole("menuitem", { name: "Definir como disponível" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Não deu."));
+  });
+});
 
 describe("UserMenu", () => {
   it("leva ao próprio Perfil e abre Editar perfil", async () => {

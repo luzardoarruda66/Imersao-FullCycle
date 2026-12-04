@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { missingRulesMessage } from "@/lib/password-rules";
 import { changePasswordSchema, fieldErrorsOf, signInSchema, type FieldErrors } from "@/lib/schemas";
@@ -85,4 +86,15 @@ export async function changePasswordAction(
     return { status: "error", fieldErrors: { novaSenha: missingRulesMessage(result.details?.regras_faltando) } };
   }
   return { status: "error", general: "Não foi possível trocar a senha. Confira sua conexão e tente de novo." };
+}
+
+/** Marca a própria pessoa como ausente, ou volta ao automático. Os outros, e as outras abas, ficam sabendo pelo tempo real. */
+export async function setPresenceAction(away: boolean): Promise<{ error: string } | void> {
+  const result = await callChatApi("/v1/eu/presenca", { method: "PUT", body: { ausente: away === true } });
+  if (result.kind === "invalid-session") {
+    await clearSessionCookie();
+    redirect("/entrar");
+  }
+  if (result.kind !== "ok") return { error: "Não foi possível mudar sua presença. Confira sua conexão e tente de novo." };
+  revalidatePath("/", "layout");
 }

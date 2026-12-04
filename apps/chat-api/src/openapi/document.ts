@@ -53,7 +53,11 @@ export function buildOpenApiDocument(app: INestApplication) {
     MembroComPerfil: {
       allOf: [
         { $ref: '#/components/schemas/Membro' },
-        { type: 'object', required: ['perfil'], properties: { perfil: { $ref: '#/components/schemas/Perfil' } } },
+        {
+          type: 'object',
+          required: ['perfil', 'ausente_manual'],
+          properties: { perfil: { $ref: '#/components/schemas/Perfil' }, ausente_manual: { type: 'boolean' } },
+        },
       ],
     },
   };
@@ -90,6 +94,22 @@ export function buildOpenApiDocument(app: INestApplication) {
       status: { type: 'string', maxLength: STATUS_TEXT_MAX },
     },
   });
+  set('/v1/eu/presenca', 'put', {
+    200: {
+      description: 'A marca e a presença que resulta dela',
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            required: ['ausente_manual', 'presenca'],
+            properties: { ausente_manual: { type: 'boolean' }, presenca: { type: 'string', enum: ['online', 'ausente'] } },
+          },
+        },
+      },
+    },
+    400: error('dados_invalidos'),
+    401: error('sessao_invalida'),
+  }, { type: 'object', required: ['ausente'], properties: { ausente: { type: 'boolean' } } });
   set('/v1/eu/senha', 'put', { 204: { description: 'Senha trocada' }, 400: error('dados_invalidos'), 401: error('sessao_invalida'), 422: error('senha_atual_incorreta ou senha_fraca (details.regras_faltando)') }, {
     type: 'object',
     required: ['senha_atual', 'nova_senha'],

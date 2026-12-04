@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Put } from '@nestjs/common';
 import { CurrentSession, CurrentUser, type SessionRecord } from '@nestjs/authentication';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { DirectoryService } from '../people/directory.service.js';
+import { PresenceService } from '../presence/presence.service.js';
 import { changePasswordSchema, type ChangePasswordDto } from './auth.schemas.js';
 import type { Member } from './member.js';
 import { PasswordService } from './password.service.js';
@@ -12,12 +13,13 @@ export class MeController {
   constructor(
     private readonly passwords: PasswordService,
     private readonly directory: DirectoryService,
+    private readonly presence: PresenceService,
   ) {}
 
   @ApiOperation({ summary: 'O membro da sessão, com o próprio Perfil' })
   @Get()
   async me(@CurrentUser() member: Member) {
-    return { ...member, perfil: await this.directory.profile(member.id) };
+    return { ...member, perfil: await this.directory.profile(member.id), ausente_manual: this.presence.isMarkedAway(member.id) };
   }
 
   @ApiOperation({ summary: 'Trocar a própria senha' })

@@ -249,6 +249,82 @@
         ]
       }
     },
+    "/v1/eu/presenca": {
+      "put": {
+        "operationId": "PresenceController_set",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "ausente"
+                ],
+                "properties": {
+                  "ausente": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A marca e a presença que resulta dela",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ausente_manual",
+                    "presenca"
+                  ],
+                  "properties": {
+                    "ausente_manual": {
+                      "type": "boolean"
+                    },
+                    "presenca": {
+                      "type": "string",
+                      "enum": [
+                        "online",
+                        "ausente"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "dados_invalidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sessao_invalida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Marcar-se como ausente ou voltar ao automático",
+        "tags": [
+          "eu"
+        ]
+      }
+    },
     "/v1/conversas": {
       "get": {
         "operationId": "ConversationsController_list",
@@ -913,11 +989,15 @@
           {
             "type": "object",
             "required": [
-              "perfil"
+              "perfil",
+              "ausente_manual"
             ],
             "properties": {
               "perfil": {
                 "$ref": "#/components/schemas/Perfil"
+              },
+              "ausente_manual": {
+                "type": "boolean"
               }
             }
           }

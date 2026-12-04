@@ -13,6 +13,8 @@ export interface Member {
   permissao_dados: boolean;
   /** O próprio Perfil, que o menu do usuário e o diálogo "Editar perfil" mostram. */
   perfil: PersonProfile;
+  /** A marca manual de ausente: o menu do usuário oferece o contrário dela. */
+  ausente_manual: boolean;
 }
 
 export type SessionState =

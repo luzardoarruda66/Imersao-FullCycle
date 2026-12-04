@@ -41,8 +41,9 @@ describe("MessageList: citação", () => {
   it("a citação de uma mensagem apagada mostra \"Mensagem apagada\" e não leva a lugar nenhum", () => {
     render(<MessageList messages={[base({ citacao: { ...quote, trecho: "", apagada: true } })]} intro={null} />);
     expect(screen.queryByRole("button", { name: /Ir para a mensagem/ })).not.toBeInTheDocument();
-    expect(screen.getByText("Mensagem apagada")).toBeInTheDocument();
-    expect(screen.getByText("Regina Fonseca")).toBeInTheDocument();
+    expect(screen.getByText("Mensagem apagada")).toHaveClass("italic");
+    // Como no frame `Mensagem / Item / Citação apagada`: só o ícone e o aviso, sem o autor.
+    expect(screen.queryByText("Regina Fonseca")).not.toBeInTheDocument();
   });
 
   it("cada mensagem pode ser achada pelo id, para a citação rolar até ela", () => {

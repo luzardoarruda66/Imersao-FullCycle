@@ -65,6 +65,18 @@ describe("MessageComposer: lista de @", () => {
     expect(action).not.toHaveBeenCalled();
   });
 
+  it("enquanto a busca do que foi digitado não volta, Enter não escolhe quem sobrou da busca anterior", async () => {
+    // Só a busca vazia responde; as dos termos seguintes ficam no ar.
+    fetchMock.mockImplementation((url: string) => (url.endsWith("busca=") ? Promise.resolve(reply([BIA, CAIO])) : new Promise(() => {})));
+    const { user, field } = setup();
+    await user.type(field, "@");
+    await screen.findByRole("option", { name: /Bia Souza/ });
+    await user.type(field, "ca");
+    expect(options()).toHaveLength(1);
+    await user.keyboard("{Enter}");
+    expect(field).toHaveValue("@caio ");
+  });
+
   it("a seta para cima volta e dá a volta pela lista", async () => {
     const { user, field } = setup();
     await user.type(field, "@");

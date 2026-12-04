@@ -67,6 +67,13 @@ describe("MessageActions", () => {
     expect(within(await screen.findByRole("menu")).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Copiar texto", "Editar", "Apagar"]);
   });
 
+  it("no menu, a ação de perigo vem depois de um separador", async () => {
+    const { user } = setup([copy(), { id: "delete", label: "Apagar", icon: Pencil, tone: "danger", onSelect: vi.fn() }]);
+    await user.click(screen.getByRole("button", { name: "Mais ações" }));
+    const separator = within(await screen.findByRole("menu")).getByRole("separator");
+    expect(separator.nextElementSibling).toHaveTextContent("Apagar");
+  });
+
   it("a ação que não é rápida só aparece no menu", async () => {
     const { user } = setup([copy(), { ...edit(), quick: false }]);
     expect(within(screen.getByRole("group")).queryByRole("button", { name: "Editar" })).not.toBeInTheDocument();

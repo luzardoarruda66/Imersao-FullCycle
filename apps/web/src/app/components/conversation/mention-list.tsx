@@ -42,7 +42,7 @@ export function MentionList({
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onChoose(person)}
             className={cn(
-              "flex h-9 cursor-pointer items-center gap-3 px-3 text-body",
+              "flex h-9 shrink-0 cursor-pointer items-center gap-3 px-3 text-body",
               index === activeIndex ? "bg-sidebar-active text-sidebar-on-active" : "text-fg hover:bg-surface-inset",
             )}
           >

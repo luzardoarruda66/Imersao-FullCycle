@@ -61,28 +61,31 @@ export interface EditingState {
   onCancel: () => void;
 }
 
-/** A mensagem que esta cita: autor e trecho, e leva até a original. Se a original foi apagada, só avisa. */
+/** A mensagem que esta cita: autor e trecho, e leva até a original. Se a original foi apagada, só o aviso. */
 function QuoteLink({ quote, onGoTo }: { quote: NonNullable<ChatMessage["citacao"]>; onGoTo?: (id: string) => void }) {
-  const content = (
-    <>
-      <CornerUpLeft size={12} aria-hidden className="shrink-0" />
-      {/* O nome do botão é a frase inteira (o autor visível sai do nome para não repetir), e o trecho continua sendo lido. */}
-      {!quote.apagada && <span className="sr-only">{`Ir para a mensagem de ${quote.autor.nome}. `}</span>}
-      <span aria-hidden={!quote.apagada || undefined} className="shrink-0 font-bold">
-        {quote.autor.nome}
-      </span>
-      <span className="truncate">{quote.apagada ? "Mensagem apagada" : quote.trecho}</span>
-    </>
-  );
   const style = "flex min-w-0 items-center gap-1 pb-0.5 text-small text-fg-muted";
-  if (quote.apagada) return <p className={style}>{content}</p>;
+  const icon = <CornerUpLeft size={12} aria-hidden className="shrink-0" />;
+  if (quote.apagada) {
+    return (
+      <p className={style}>
+        {icon}
+        <span className="truncate italic">Mensagem apagada</span>
+      </p>
+    );
+  }
   return (
     <button
       type="button"
       onClick={() => onGoTo?.(quote.id)}
       className={cn(style, "w-full cursor-pointer text-left hover:text-fg hover:underline")}
     >
-      {content}
+      {icon}
+      {/* O nome do botão é a frase inteira (o autor visível sai do nome para não repetir), e o trecho continua sendo lido. */}
+      <span className="sr-only">{`Ir para a mensagem de ${quote.autor.nome}. `}</span>
+      <span aria-hidden className="shrink-0 font-bold">
+        {quote.autor.nome}
+      </span>
+      <span className="truncate">{quote.trecho}</span>
     </button>
   );
 }
@@ -110,8 +113,16 @@ function MessageItem({
   // O prazo depende da hora de agora: só depois da hidratação, para o HTML do servidor não divergir do navegador.
   const now = useNow();
   const canEditNow = now !== null && canEdit(message, currentMemberId, now);
+  const mentionsMe = message.mencoes.some((mention) => mention.id === currentMemberId);
   return (
-    <li id={`mensagem-${message.id}`} tabIndex={-1} className="group/message relative flex gap-3 px-4 py-1 hover:bg-surface-subtle focus-within:bg-surface-subtle">
+    <li
+      id={`mensagem-${message.id}`}
+      tabIndex={-1}
+      className={cn(
+        "group/message relative flex gap-3 px-4 py-1",
+        mentionsMe ? "border-l-4 border-highlight-border bg-highlight-bg" : "hover:bg-surface-subtle focus-within:bg-surface-subtle",
+      )}
+    >
       <Avatar name={message.autor.nome} />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-baseline gap-2">

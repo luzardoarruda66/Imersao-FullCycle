@@ -24,6 +24,16 @@ export function activeMention(text: string, caret: number): OpenMention | null {
   return { start: match.index, end: caret, term: match[1]!.toLowerCase() };
 }
 
+const plain = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/**
+ * Se a pessoa casa com o que foi digitado, pela mesma regra da rota de menção (parte do nome ou do @usuário, sem acento
+ * nem maiúscula). Serve para peneirar a resposta anterior enquanto a nova não chega.
+ */
+export function matchesTerm(person: { nome: string; usuario: string }, term: string): boolean {
+  return plain(person.usuario).includes(plain(term)) || plain(person.nome).includes(plain(term));
+}
+
 /** Troca o `@` digitado pelo @usuário escolhido, com um espaço depois, e dá a nova posição do cursor. */
 export function insertMention(text: string, open: Pick<OpenMention, "start" | "end">, username: string) {
   const inserted = `@${username} `;

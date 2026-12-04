@@ -18,6 +18,25 @@ const toastSuccess = vi.mocked(toast.success);
 const toastError = vi.mocked(toast.error);
 
 describe("MessageList", () => {
+  describe("destaque de quem foi mencionado", () => {
+    const mentioning = (id: string, over: Partial<ChatMessage> = {}) => ({
+      ...at("m1", new Date(2026, 10, 24, 14, 10), "Ana", "Oi @bia, tudo bem?"),
+      mencoes: [{ id, usuario: "bia" }],
+      ...over,
+    });
+    const row = () => document.getElementById("mensagem-m1")!;
+
+    it("a mensagem que menciona o próprio membro é destacada na linha inteira", () => {
+      render(<MessageList messages={[mentioning("p2")]} intro={null} currentMemberId="p2" />);
+      expect(row()).toHaveClass("bg-highlight-bg", "border-highlight-border");
+    });
+
+    it("a menção a outra pessoa não destaca a linha", () => {
+      render(<MessageList messages={[mentioning("p3")]} intro={null} currentMemberId="p2" />);
+      expect(row()).not.toHaveClass("bg-highlight-bg");
+    });
+  });
+
   describe("ações da mensagem", () => {
     afterEach(() => vi.unstubAllGlobals());
     const one = (over: Partial<ChatMessage> = {}) => [{ ...at("m1", new Date(2026, 10, 24, 14, 10), "Ana", "Oi @bia, tudo bem?"), ...over }];

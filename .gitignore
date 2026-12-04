@@ -4,3 +4,4 @@ dist/
 .pnpm-store
 .idea
 .claude/worktrees/
+.ci-logs/

@@ -1,6 +1,6 @@
 # HLD — Full Cycle Chat
 
-2026-11-06 · Luiz Carlos · Status: rascunho · LLD: A definir
+2026-12-04 · Luiz Carlos · Status: rascunho · LLD: A definir
 
 ## 1. Contexto e objetivos
 
@@ -208,7 +208,8 @@ do chat por REST. A API grava a mensagem com o que ela causa (seção 7), public
 WebSocket para quem está na conversa e guarda o evento no Redis, por pessoa. Edição, exclusão
 e notificações saem pelo mesmo caminho. O "digitando" vai do navegador à API pelo WebSocket e sai
 só ao vivo para os outros participantes, sem ser guardado no Redis: repô-lo depois de uma queda
-seria mostrar um aviso velho. Ao reconectar, o cliente informa o último
+seria mostrar um aviso velho. A mudança de presença também sai só ao vivo, e o cliente a relê ao
+reconectar. Ao reconectar, o cliente informa o último
 evento que confirmou e a API reenvia o que veio depois; uma queda mais longa que a retenção dos
 eventos faz o cliente recarregar pelo histórico paginado. A API do chat roda com uma instância só,
 então publica direto, sem nada entre instâncias.

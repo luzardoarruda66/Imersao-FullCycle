@@ -63,3 +63,12 @@ export async function createChannel(page: Page, name: string, kind: "Público" |
 export async function openUserMenu(page: Page) {
   await page.getByRole("button", { name: /Menu do usuário/ }).click();
 }
+
+/**
+ * Envia o que está no campo de mensagem com Enter. O campo esvazia antes de o envio anterior terminar, e um Enter
+ * nesse intervalo é ignorado: espera o botão de enviar liberar, o sinal de que o formulário aceita o envio.
+ */
+export async function submitMessage(page: Page) {
+  await expect(page.getByRole("button", { name: "Enviar mensagem" })).toBeEnabled();
+  await page.getByRole("textbox", { name: /^Mensagem para/ }).press("Enter");
+}

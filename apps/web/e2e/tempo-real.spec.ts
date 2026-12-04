@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { account, createChannel, expect, openSession, test } from "./fixtures";
+import { account, createChannel, expect, openSession, submitMessage, test } from "./fixtures";
 
 /** Um nome de canal por execução: o banco de desenvolvimento guarda os canais de uma rodada para a outra. */
 const unique = (prefix: string) => `${prefix}-${Date.now().toString(36)}`;
@@ -8,7 +8,7 @@ const unique = (prefix: string) => `${prefix}-${Date.now().toString(36)}`;
 async function send(page: Page, text: string) {
   const field = page.getByRole("textbox", { name: /^Mensagem para/ });
   await field.fill(text);
-  await field.press("Enter");
+  await submitMessage(page);
   await expect(page.getByText(text, { exact: true })).toBeVisible();
   // O campo só é limpo quando a Server Action volta: sem esperar, o próximo `fill` seria apagado por ela.
   await expect(field).toHaveValue("");
@@ -39,7 +39,7 @@ test.describe("Tempo real e não lidas", () => {
     // 2. Bia digita: Ana vê o aviso; quando Bia envia, o aviso some.
     await bia.getByRole("textbox", { name: /^Mensagem para/ }).fill("estou escrevendo");
     await expect(ana.getByText("@e2e-tempo-b está digitando")).toBeVisible();
-    await bia.getByRole("textbox", { name: /^Mensagem para/ }).press("Enter");
+    await submitMessage(bia);
     await expect(ana.getByText("@e2e-tempo-b está digitando")).toHaveCount(0);
 
     // 3. Mensagem num canal fechado: o selo aparece na lateral e some ao abrir.

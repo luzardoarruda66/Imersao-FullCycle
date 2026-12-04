@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page } from "@playwright/test";
-import { account, createChannel, displayName, expect, openSession, test } from "./fixtures";
+import { account, createChannel, displayName, expect, openSession, test, submitMessage } from "./fixtures";
 
 // Os cenários reaproveitam as contas de `canais` e `tempo`: uma conta a mais pesa no `limite de membros para o
 // "digitando"` (LLD, "Valores e configuração"), que no canal público conta todos os membros do ambiente.
@@ -30,7 +30,7 @@ async function sendMentioning(page: Page, before: string, who: string, after: st
   await field.press("Enter");
   await expect(page.getByRole("listbox", { name: "Pessoas para mencionar" })).toHaveCount(0);
   await field.pressSequentially(after);
-  await field.press("Enter");
+  await submitMessage(page);
   // O campo só é limpo quando a Server Action volta.
   await expect(field).toHaveValue("");
 }
@@ -113,7 +113,7 @@ test.describe("Menção, citação e edição", () => {
     await chooseAction(message(bia, original), "Citar");
     await expect(bia.getByRole("group", { name: "Citação" })).toContainText(`Citando ${displayName("canais-a")}`);
     await composer(bia).pressSequentially("respondendo");
-    await composer(bia).press("Enter");
+    await submitMessage(bia);
     const reply = message(ana, "respondendo");
     const quote = reply.getByRole("button", { name: new RegExp(`^Ir para a mensagem de ${displayName("canais-a")}`) });
     await expect(quote).toContainText(original);
@@ -133,7 +133,7 @@ test.describe("Menção, citação e edição", () => {
     // 4. Exclusão de uma mensagem ainda não lida: os contadores de Bia descem.
     await open(bia, away);
     await composer(ana).fill("fica por ler");
-    await composer(ana).press("Enter");
+    await submitMessage(ana);
     await expect(composer(ana)).toHaveValue("");
     await sendMentioning(ana, "vai sumir", "canais-b", "já");
     await expect(link(bia, name, "2 não lidas, 1 menção")).toBeVisible();
@@ -174,7 +174,7 @@ test.describe("Menção, citação e edição", () => {
     await ana.keyboard.press("Enter");
     await expect(composer(ana)).toHaveValue("olá @e2e-tempo-b ");
     await ana.keyboard.type("tudo bem?");
-    await ana.keyboard.press("Enter");
+    await submitMessage(ana);
     const original = "olá @e2e-tempo-b tudo bem?";
     await expect(message(bia, original)).toBeVisible();
     await expect(composer(ana)).toHaveValue("");
@@ -190,7 +190,7 @@ test.describe("Menção, citação e edição", () => {
     await expect(bia.getByRole("group", { name: "Citação" })).toBeVisible();
     await expectNoViolations(bia, "campo citando");
     await bia.keyboard.type("tudo, e você?");
-    await bia.keyboard.press("Enter");
+    await submitMessage(bia);
     await expect(composer(bia)).toHaveValue("");
 
     // Ir à original pela citação.

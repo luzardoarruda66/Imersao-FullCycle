@@ -24,6 +24,11 @@ import {
 /** Espera curta antes de registrar a leitura, para juntar mensagens que chegam seguidas. */
 const READ_DELAY_MS = 300;
 
+/** O foco numa mensagem da lista, sem mexer na rolagem. */
+function focusMessage(id: string) {
+  document.getElementById(`mensagem-${id}`)?.focus({ preventScroll: true });
+}
+
 /**
  * A lista de mensagens e o campo de envio, com o estado da conversa aberta (LLD, seção 8, "Leituras e tempo real").
  * As mensagens chegam de quatro lugares e se juntam sem repetir (pelo id): a leitura do servidor, a página anterior
@@ -219,6 +224,20 @@ export function ConversationPane({
     [conversationId, flushScroll],
   );
 
+  // Ao sair da edição (salvar, Esc ou Cancelar), o campo some e o foco cairia no começo da página: ele vai para a
+  // mensagem, de onde o teclado segue para as ações dela.
+  const editedBefore = useRef<string | null>(null);
+  useEffect(() => {
+    const left = editedBefore.current;
+    editedBefore.current = editingId;
+    if (left && !editingId) focusMessage(left);
+  }, [editingId]);
+  // O mesmo no diálogo de apagar, que não tem um botão de origem para onde o Radix devolveria o foco.
+  const deletingId = useRef<string | null>(null);
+  useEffect(() => {
+    if (deleting) deletingId.current = deleting.message.id;
+  }, [deleting]);
+
   const startEdit = (message: ChatMessage) => {
     setEditingId(message.id);
     setEditError(undefined);
@@ -295,6 +314,11 @@ export function ConversationPane({
         pending={deleting?.pending}
         error={deleting?.error}
         onConfirm={() => void confirmDelete()}
+        onCloseAutoFocus={(event) => {
+          if (!deletingId.current) return;
+          event.preventDefault();
+          focusMessage(deletingId.current);
+        }}
       />
       <TypingIndicator text={typingText(typers, conversationId)} />
       <MessageComposer

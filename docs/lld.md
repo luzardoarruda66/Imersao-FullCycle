@@ -14,7 +14,7 @@
 | Contrato REST da API do chat | `apps/chat-api/openapi.json`, gerado pelo `@nestjs/swagger` (`pnpm openapi`); o teste E2E falha quando ele fica velho |
 | Contrato REST do Serviço de agentes | `apps/agents/openapi.json`, gerado pelo FastAPI (planejado) |
 | Catálogo de códigos de erro | Os snapshots OpenAPI, como enum na resposta de erro de cada rota (`apps/chat-api`: existe; os outros projetos, planejado) |
-| Eventos do WebSocket | Schemas Zod e tipos em `packages/chat-events/` (`diagnostico`, `mensagem_criada`, `conversa_visivel`, `pronto` e `perdido` existem, `contagem_atualizada` e `digitando` existem; os outros, com as funcionalidades que os emitem) |
+| Eventos do WebSocket | Schemas Zod e tipos em `packages/chat-events/` (`diagnostico`, `mensagem_criada`, `conversa_visivel`, `pronto` e `perdido` existem, `contagem_atualizada` e `digitando` existem, `mensagem_editada` e `mensagem_apagada` existem; os outros, com as funcionalidades que os emitem) |
 | Schema do Banco do chat | `apps/chat-api/migrations/`, migrações do TypeORM |
 | Schema do Banco dos agentes | A definir |
 | Schema do Banco de negócio | Script de carga em `apps/agents/scripts/` (planejado) |
@@ -191,7 +191,7 @@ novas tentativas e idempotência").
 
 ### Concorrência e idempotência
 
-- **Envio de mensagem:** unicidade em (autor, identificador gerado no cliente). A inserção tolera
+- **Envio de mensagem (`planejada`; ver "Questões em aberto"):** unicidade em (autor, identificador gerado no cliente). A inserção tolera
   o conflito: se o identificador já existe, a API devolve a mensagem já gravada, com o mesmo
   status de sucesso, e não gera de novo menções, notificações, contadores nem eventos.
 - **Ação de bot:** unicidade em (identificador de pedido, tipo de ação). Tipos: resposta, pergunta
@@ -310,8 +310,8 @@ exigem estão em "Conceitos transversais de implementação", seção "Concorrê
 | Chat | Conversas, numa tabela só com o tipo (canal público, canal privado ou direta), e participantes (só no canal privado e na conversa direta: o canal público não os grava). Nome do canal único sem diferenciar maiúsculas, valendo entre público e privado; um par de membros só tem uma conversa direta, pela chave `menorId:maiorId` | existe |
 | Chat | Mensagens (texto, autor pessoa, conversa) | existe |
 | Chat | Mensagens: autor bot e marca "dados de negócio" | a detalhar |
-| Chat | Mensagens: `edited_at` (vazio até a primeira edição), `quoted_message_id` (opcional, mensagem da mesma conversa) e `deleted_at` (o texto é zerado ao apagar) | planejada |
-| Chat | Menções: uma linha por (mensagem, pessoa mencionada), única na dupla, removida com a pessoa e quando a mensagem é apagada ou a menção sai na edição. É a fonte do contador de menções e da notificação da F1-06 | planejada |
+| Chat | Mensagens: edição, citação (só de mensagem da mesma conversa) e exclusão, que zera o texto e mantém a linha | existe |
+| Chat | Menções: uma linha por (mensagem, pessoa mencionada), única na dupla, removida com a pessoa e quando a mensagem é apagada ou a menção sai na edição. É a fonte do contador de menções e da notificação da F1-06 | existe |
 | Chat | Estado de leitura, por pessoa e conversa: posição de leitura (a última mensagem lida), contador de não lidas e contador de menções, nunca negativos. Regras em "Concorrência e idempotência" | existe |
 | Chat | Notificações: uma linha por (pessoa, mensagem), única na dupla, com as marcas de menção e de conversa direta e o momento da leitura; sem o texto. Regras em "Concorrência e idempotência" | planejada |
 | Chat | Pessoas: emoji de status (opcional) e marca de ausente manual (F1-07) | planejada |
@@ -359,12 +359,12 @@ exigem estão em "Conceitos transversais de implementação", seção "Concorrê
   `intervalo mínimo entre "digitando"`, não repassa em conversa com mais membros que o
   `limite de membros para o "digitando"` (no canal público, todos os membros do workspace) e
   nunca o repassa a quem digita.
-- Formato da mensagem (F1-05, situação `planejada`), igual no envio, no histórico e nos eventos, com
-  um schema só no pacote `chat-events`: `mencoes` (id e @usuário de cada pessoa mencionada, para o
-  cliente destacar só as reais), `citacao` (id, autor, trecho de até `tamanho do trecho da citação`
-  caracteres e `apagada`; o trecho é montado na leitura, a partir do texto atual da citada), `editada_em`
-  e `apagada`. Mensagem apagada traz texto vazio e nenhuma menção. O envio aceita `citacao_id`,
-  de mensagem da mesma conversa e não apagada; do contrário, `dados_invalidos` (400).
+- Formato da mensagem (F1-05, situação `existe`): um schema só no pacote `chat-events`, igual no
+  envio, no histórico e nos eventos. `mencoes` traz só as pessoas de fato mencionadas, para o
+  cliente destacar só as reais; o trecho de `citacao` tem até `tamanho do trecho da citação`
+  caracteres e é montado na leitura, a partir do texto atual da citada; mensagem apagada traz texto
+  vazio e nenhuma menção. O envio aceita `citacao_id`, de mensagem da mesma conversa e não
+  apagada; do contrário, `dados_invalidos` (400).
 
 **Índice das rotas**
 
@@ -393,11 +393,11 @@ de eventos do WebSocket estão a definir. O que já está decidido:
 | `POST /v1/conversas/:id/leitura` (API do chat) | existe | Registra a leitura até uma mensagem da conversa, com sessão e pelo serviço de participação; devolve as contagens da conversa. Regras em "Concorrência e idempotência". Erros: `conversa_inexistente` (404), `dados_invalidos` (400, para mensagem de outra conversa) |
 | `GET /v1/conversas` (API do chat) | existe | Passa a trazer `nao_lidas` e `mencoes` em cada conversa |
 | `GET /api/conversas/:id/mensagens` (BFF) | existe | Repassa a página do histórico ao navegador, que a pede ao rolar até o começo ou por botão |
-| `PATCH /v1/conversas/:id/mensagens/:mensagemId` (API do chat) | planejada | Edita o texto (aparado, de 1 a `tamanho da mensagem`), só o autor e dentro do `prazo para editar e apagar`. Regras em "Concorrência e idempotência". Erros: `mensagem_inexistente` (404), `mensagem_de_outra_pessoa` (403), `prazo_encerrado` (422, com `details.prazo_segundos`), `mensagem_apagada` (422), `dados_invalidos` (400), `conversa_inexistente` (404) |
-| `DELETE /v1/conversas/:id/mensagens/:mensagemId` (API do chat) | planejada | Apaga a mensagem, só o autor e no mesmo prazo; repetir é sucesso sem efeito. Mesmos erros, menos `mensagem_apagada` e `dados_invalidos` |
-| `GET /v1/conversas/:id/mencionaveis` (API do chat) | planejada | Os participantes da conversa, menos quem pede, para a lista de `@`: id, nome e @usuário, ordenados por nome, até `resultados da busca de pessoas`, com a busca (`busca`) da F1-03. Pelo serviço de participação: conversa alheia é `conversa_inexistente` |
-| `GET /api/conversas/:id/mencionaveis` (BFF) | planejada | Repassa a lista de `@` para o SWR do navegador |
-| Eventos `mensagem_editada` e `mensagem_apagada` (WebSocket) | planejada | Depois do commit, um por participante: a mensagem completa, ou o id da mensagem e a conversa. Entram nos eventos de reconexão do Redis; `contagem_atualizada` sai só para quem teve contador alterado |
+| `PATCH /v1/conversas/:id/mensagens/:mensagemId` (API do chat) | existe | Edita o texto (aparado, de 1 a `tamanho da mensagem`), só o autor e dentro do `prazo para editar e apagar`. Regras em "Concorrência e idempotência". Erros: `mensagem_inexistente` (404), `mensagem_de_outra_pessoa` (403), `prazo_encerrado` (422, com `details.prazo_segundos`), `mensagem_apagada` (422), `dados_invalidos` (400), `conversa_inexistente` (404) |
+| `DELETE /v1/conversas/:id/mensagens/:mensagemId` (API do chat) | existe | Apaga a mensagem, só o autor e no mesmo prazo; repetir é sucesso sem efeito. Mesmos erros, menos `mensagem_apagada` e `dados_invalidos` |
+| `GET /v1/conversas/:id/mencionaveis` (API do chat) | existe | Os participantes da conversa, menos quem pede, para a lista de `@`: id, nome e @usuário, ordenados por nome, até `resultados da busca de pessoas`, com a busca (`busca`) da F1-03. Pelo serviço de participação: conversa alheia é `conversa_inexistente` |
+| `GET /api/conversas/:id/mencionaveis` (BFF) | existe | Repassa a lista de `@` para o SWR do navegador |
+| Eventos `mensagem_editada` e `mensagem_apagada` (WebSocket) | existe | Depois do commit, um por participante: a mensagem completa, ou o id da mensagem e a conversa. Entram nos eventos de reconexão do Redis; `contagem_atualizada` sai só para quem teve contador alterado |
 | `GET /v1/notificacoes` (API do chat) | planejada | As notificações de quem pede, por aba (`todas`, `mencoes`, `diretas`), da mais recente à mais antiga, por âncora (`antes`, `tem_mais`), até `tamanho da página de Atividade` |
 | `GET /v1/notificacoes/nao-lidas` (API do chat) | planejada | As não lidas de quem pede, no total e por aba |
 | `POST /v1/notificacoes/:id/leitura` e `POST /v1/notificacoes/leitura` (API do chat) | planejada | Marca uma, ou todas até a mais recente informada; repetir é sucesso sem efeito. Notificação alheia ou inexistente: `notificacao_inexistente` (404) |
@@ -478,8 +478,8 @@ definir.
 | --- | --- | --- | --- | --- |
 | `/entrar` | Público | — | Entrar com e-mail e senha | existe |
 | `/` (casca: Rail, lateral com as conversas e menu do usuário) | Sessão | O membro da sessão e a lista de conversas | Abrir conversa; criar canal; abrir conversa direta; trocar a própria senha, num diálogo; sair | existe |
-| `/conversas/[id]` | Sessão | A conversa e as `mensagens devolvidas por leitura` mais recentes | Enviar mensagem; ver os participantes e convidar, no canal privado | existe |
-| A definir | Sessão | Histórico da conversa | Editar, apagar, citar; "digitando"; botões de resposta pronta | a detalhar |
+| `/conversas/[id]` | Sessão | A conversa e as `mensagens devolvidas por leitura` mais recentes | Enviar mensagem, mencionando; citar, copiar texto, editar e apagar; ver os participantes e convidar, no canal privado | existe |
+| A definir | Sessão | Histórico da conversa | "digitando"; botões de resposta pronta | a detalhar |
 | A definir (lateral) | Sessão | Contadores de não lidas e de menções, na lateral (selo de `99+` acima de 99; sem selo em zero; menções somadas pela F1-05) | — | existe |
 | `/atividade` | Sessão | Notificações, nas abas Todas, Menções, Mensagens diretas e Tarefas, com as não lidas de cada uma | Abrir a mensagem; marcar tudo como lido; concluir e reabrir tarefa (F1-10) | planejada |
 | `/pessoas/[id]` | Sessão | Perfil de qualquer membro, pelo id e não pelo @usuário, para o link não quebrar se a operação trocar o @usuário | Abrir conversa direta, menos no próprio Perfil. Editar o próprio perfil e a presença são da F1-07 | existe |
@@ -510,11 +510,15 @@ identificador), e o `conversa_visivel` faz o `web` reler a lateral.
   nada. Quando uma mensagem é apagada, as citações a ela nas mensagens carregadas passam a
   `apagada`. Não há ação otimista: a tela espera a resposta e o evento.
 - **Menção, citação e ações (F1-05).** `@` no começo do texto ou depois de espaço abre a lista de
-  participantes (padrão `combobox`, por teclado e mouse); a mensagem destaca só as menções que vêm em
-  `mencoes`. **Citar** mostra o trecho sobre o campo, com cancelar. O menu de ações (Citar, Copiar
-  texto e, para o autor dentro do prazo, Editar e Apagar) abre por mouse, foco e teclado; o prazo
-  só esconde a ação, e quem recusa é a API. Editar é no lugar (Enter confirma, Esc cancela), Apagar
-  pede confirmação, e Copiar texto avisa o sucesso ou a falha por região `aria-live` educada.
+  participantes (padrão `combobox`, por teclado e mouse); enquanto a busca do que foi digitado não
+  volta, a lista mostra da resposta anterior só quem ainda casa, para um Enter rápido não mencionar
+  outra pessoa. A mensagem destaca só as menções que vêm em `mencoes`, e a que menciona quem lê é
+  destacada na linha inteira (design system, "MessageItem"). **Citar** mostra o trecho sobre o
+  campo, com cancelar. O menu de ações (Citar, Copiar texto e, para o autor dentro do prazo, Editar
+  e Apagar) abre por mouse, foco e teclado; o prazo só esconde a ação, e quem recusa é a API.
+  Editar é no lugar (Enter confirma, Esc cancela), Apagar pede confirmação, e Copiar texto avisa o
+  sucesso ou a falha por região `aria-live` educada. Ao sair da edição ou fechar a confirmação de
+  apagar, o foco fica na mensagem, para o teclado seguir dali.
 
 **Sessão no cliente.**
 
@@ -588,7 +592,7 @@ identificador), e o `conversa_visivel` faz o `web` reler a lateral.
 | Convidados por pedido | Até 100 | API do chat | Constante `INVITE_MAX`, no mesmo arquivo |
 | Formato do @usuário | 3 a 30 caracteres: letras minúsculas, números, `.`, `-` e `_` (PRD da F1-03) | API do chat | Constantes `USERNAME_MIN_LENGTH` e `USERNAME_MAX_LENGTH`, no mesmo arquivo; função `isValidUsername`, em `apps/chat-api/src/accounts/username-rule.ts` |
 | Resultados da busca de pessoas | No máximo 20 | API do chat | Constante `PEOPLE_SEARCH_LIMIT`, no mesmo arquivo |
-| Prazo para editar e apagar | 4 horas depois do envio (PRD da F1-05) | API do chat e `web` | A definir |
+| Prazo para editar e apagar | 4 horas depois do envio (PRD da F1-05) | API do chat e `web` | Constante `EDIT_WINDOW_MS`, em `apps/chat-api/src/config/values.ts`, e a cópia em `apps/web/src/lib/messages.ts` |
 | Tamanho do trecho da citação | 140 caracteres, contados como caracteres de verdade (spec da F1-05) | API do chat e `web` | Constante `QUOTE_EXCERPT_MAX`, no mesmo arquivo, e a cópia em `apps/web/src/lib/messages.ts` |
 | Tamanho da página de Atividade | 50 notificações (spec da F1-06) | API do chat | A definir |
 | Limites do Perfil | Nome de 1 a 80 caracteres; cargo até 80; telefone até 30; mensagem de status até 100 (PRD da F1-07) | API do chat e `web` | A definir |
@@ -679,6 +683,9 @@ As decisões que mudam o desenho estão no HLD, seção 10.
 - [ ] Como o BFF obtém o IP do navegador atrás do proxy (depende da PaaS, ainda aberta no HLD).
 - [ ] Função única que monta a mensagem para cada destinatário.
 - [ ] Onde a transação começa e como passa entre módulos.
+- [ ] Idempotência do envio de mensagem ("Concorrência e idempotência"; história 12 da spec da
+      F1-05): a F1-05 foi entregue sem o identificador gerado no cliente, e a F1-06 conta com ele.
+      Em que tarefa entra.
 - [ ] Quem traduz exceção em resposta no Serviço de agentes.
 - [ ] Campos de correlação dos logs.
 - [ ] O que nunca vai para o log, além do que o HLD já diz.

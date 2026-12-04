@@ -1,8 +1,8 @@
 "use client";
 
 import { Ellipsis, type LucideIcon } from "lucide-react";
-import { useState } from "react";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/app/components/ui/dropdown-menu";
+import { Fragment, useState } from "react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/app/components/ui/dropdown-menu";
 import { IconButton } from "@/app/components/ui/icon-button";
 import { cn } from "@/app/utils/cn";
 
@@ -42,20 +42,21 @@ export function MessageActions({ actions }: { actions: MessageAction[] }) {
         .map((item) => (
           <IconButton key={item.id} icon={item.icon} label={item.label} onClick={item.onSelect} />
         ))}
-      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+      {/* Não modal: o menu modal do Radix marca o resto da página com `aria-hidden`, com botões focáveis dentro (axe). */}
+      <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           <IconButton icon={Ellipsis} label="Mais ações" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48 min-w-0 px-0">
           {actions.map((item) => (
-            <DropdownMenuItem
-              key={item.id}
-              onSelect={item.onSelect}
-              className={cn("rounded-none px-4", item.tone === "danger" && "text-danger-fg")}
-            >
-              <item.icon size={16} aria-hidden />
-              {item.label}
-            </DropdownMenuItem>
+            <Fragment key={item.id}>
+              {/* A ação de perigo fica separada das outras. */}
+              {item.tone === "danger" && <DropdownMenuSeparator />}
+              <DropdownMenuItem onSelect={item.onSelect} className={cn("rounded-none px-4", item.tone === "danger" && "text-danger-fg")}>
+                <item.icon size={16} aria-hidden />
+                {item.label}
+              </DropdownMenuItem>
+            </Fragment>
           ))}
         </DropdownMenuContent>
       </DropdownMenu>

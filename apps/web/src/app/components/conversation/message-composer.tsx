@@ -9,7 +9,7 @@ import { MentionList, mentionOptionId } from "@/app/components/conversation/ment
 import { IconButton } from "@/app/components/ui/icon-button";
 import { cn } from "@/app/utils/cn";
 import { excerptOf } from "@/lib/messages";
-import { activeMention, insertMention } from "@/lib/mentions";
+import { activeMention, insertMention, matchesTerm } from "@/lib/mentions";
 import type { PersonSummary } from "@/lib/people";
 import { MESSAGE_OVER_LIMIT, MESSAGE_TEXT_MAX } from "@/lib/schemas";
 
@@ -70,20 +70,23 @@ export function MessageComposer({
   const open = activeMention(text, caret);
   const listOpen = open !== null && dismissedAt !== open.start;
   const {
-    data: people,
+    data: found,
     error: mentionError,
     isLoading: mentionLoading,
   } = useSWR(
     listOpen ? `/api/conversas/${encodeURIComponent(conversationId)}/mencionaveis?busca=${encodeURIComponent(open.term)}` : null,
-    (url: string) => {
+    async (url: string) => {
       inflight.current?.abort();
       inflight.current = new AbortController();
-      return fetchMentionable(url, inflight.current.signal);
+      const term = new URL(url, window.location.origin).searchParams.get("busca") ?? "";
+      return { term, people: await fetchMentionable(url, inflight.current.signal) };
     },
     { revalidateOnFocus: false, shouldRetryOnError: false, keepPreviousData: true },
   );
   const inflight = useRef<AbortController | null>(null);
-  const choices = listOpen ? (people ?? []) : [];
+  // Enquanto a busca do termo atual não volta, a lista mostra a anterior só com quem ainda casa: sem isso, um Enter
+  // rápido mencionaria uma pessoa que não tem a ver com o que foi digitado.
+  const choices = !listOpen || !found ? [] : found.term === open.term ? found.people : found.people.filter((p) => matchesTerm(p, open.term));
   const active = Math.min(activeIndex, Math.max(choices.length - 1, 0));
   const activeId = choices[active] ? mentionOptionId(listId, choices[active]) : undefined;
 

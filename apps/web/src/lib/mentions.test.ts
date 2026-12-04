@@ -1,4 +1,4 @@
-import { activeMention, insertMention, splitMentions } from "./mentions";
+import { matchesTerm, activeMention, insertMention, splitMentions } from "./mentions";
 
 describe("activeMention", () => {
   it("acha o @ aberto logo antes do cursor, no começo do texto ou depois de espaço", () => {
@@ -74,5 +74,16 @@ describe("splitMentions", () => {
       { mention: { id: "p2", usuario: "bia" }, text: "@bia" },
       { text: "." },
     ]);
+  });
+});
+
+describe("matchesTerm", () => {
+  const joao = { nome: "João Lima", usuario: "jlima" };
+
+  it("acha por parte do @usuário ou do nome, sem diferenciar maiúsculas e acentos", () => {
+    expect(matchesTerm(joao, "")).toBe(true);
+    expect(matchesTerm(joao, "lim")).toBe(true);
+    expect(matchesTerm(joao, "joao")).toBe(true);
+    expect(matchesTerm(joao, "caio")).toBe(false);
   });
 });

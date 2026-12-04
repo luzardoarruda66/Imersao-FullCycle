@@ -10,6 +10,7 @@ const FULL: Profile = {
   usuario: "alfredo.luiz",
   cargo: "Product Designer",
   telefone: "(11) 91234-5678",
+  emoji: null,
   status: "Em reunião até as 15h",
 };
 
@@ -28,6 +29,14 @@ describe("PersonProfile", () => {
   it('mostra "Não informado" em cada campo que a pessoa não preencheu', () => {
     render(<PersonProfile person={{ ...FULL, cargo: null, telefone: null, status: null }} isSelf={false} />);
     expect(values()).toEqual(["Não informado", "Não informado", "Não informado"]);
+  });
+
+  it.each([
+    ["🎧", "Focada", "🎧 Focada"],
+    ["🌴", null, "🌴"],
+  ])("junta o emoji %s à mensagem de status %s", (emoji, status, shown) => {
+    render(<PersonProfile person={{ ...FULL, emoji, status }} isSelf={false} />);
+    expect(values()[2]).toBe(shown);
   });
 
   it('trata o campo só com espaços como não informado', () => {

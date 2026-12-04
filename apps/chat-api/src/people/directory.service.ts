@@ -7,6 +7,7 @@ import { normalizeUsername } from '../accounts/username-rule.js';
 import { PEOPLE_SEARCH_LIMIT } from '../config/values.js';
 import { AppError } from '../errors/app-error.js';
 import { escapeLike } from './like.js';
+import type { UpdateProfileDto } from './profile.schemas.js';
 
 /** O Perfil de um membro (LLD, seção 5): só o que é visível a todo o workspace, nunca e-mail nem papéis. */
 export interface Profile {
@@ -15,6 +16,7 @@ export interface Profile {
   usuario: string;
   cargo: string | null;
   telefone: string | null;
+  emoji: string | null;
   status: string | null;
 }
 
@@ -56,13 +58,26 @@ export class DirectoryService {
     return rows.map((row) => ({ id: row.id, nome: row.name, usuario: row.username }));
   }
 
+  /** Grava o Perfil do próprio membro; o campo vazio apaga o opcional. */
+  async update(personId: string, data: UpdateProfileDto): Promise<Profile> {
+    await this.people.update(personId, {
+      name: data.nome,
+      jobTitle: data.cargo || null,
+      phone: data.telefone || null,
+      statusEmoji: data.emoji || null,
+      statusText: data.status || null,
+      updatedAt: new Date(),
+    });
+    return this.profile(personId);
+  }
+
   /** O Perfil de qualquer membro. Id que não é um UUID responde como o que não existe: a tela mostra a mesma coisa. */
   async profile(id: string): Promise<Profile> {
     const parsed = z.uuid().safeParse(id);
     if (!parsed.success) throw personNotFound();
     const person = await this.people.findOne({
       where: { id: parsed.data.toLowerCase() },
-      select: { id: true, name: true, username: true, jobTitle: true, phone: true, statusText: true },
+      select: { id: true, name: true, username: true, jobTitle: true, phone: true, statusEmoji: true, statusText: true },
     });
     if (!person) throw personNotFound();
     return {
@@ -71,6 +86,7 @@ export class DirectoryService {
       usuario: person.username,
       cargo: person.jobTitle,
       telefone: person.phone,
+      emoji: person.statusEmoji,
       status: person.statusText,
     };
   }

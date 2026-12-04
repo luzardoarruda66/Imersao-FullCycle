@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { JOB_TITLE_MAX, PERSON_NAME_MAX, PHONE_MAX, STATUS_EMOJIS, STATUS_TEXT_MAX } from '../config/values.js';
 import { ERROR_CODES } from '../errors/app-error.js';
 
 /** Gerado depois de `setGlobalPrefix`, senão os `paths` saem sem o `/v1`. */
@@ -35,6 +36,25 @@ export function buildOpenApiDocument(app: INestApplication) {
         permissao_dados: { type: 'boolean' },
       },
     },
+    Perfil: {
+      type: 'object',
+      required: ['id', 'nome', 'usuario', 'cargo', 'telefone', 'emoji', 'status'],
+      properties: {
+        id: { type: 'string', format: 'uuid' },
+        nome: { type: 'string' },
+        usuario: { type: 'string' },
+        cargo: { type: 'string', nullable: true },
+        telefone: { type: 'string', nullable: true },
+        emoji: { type: 'string', nullable: true, enum: [...STATUS_EMOJIS, null] },
+        status: { type: 'string', nullable: true },
+      },
+    },
+    MembroComPerfil: {
+      allOf: [
+        { $ref: '#/components/schemas/Membro' },
+        { type: 'object', required: ['perfil'], properties: { perfil: { $ref: '#/components/schemas/Perfil' } } },
+      ],
+    },
   };
   const error = (description: string) => ({
     description,
@@ -53,7 +73,22 @@ export function buildOpenApiDocument(app: INestApplication) {
     properties: { email: { type: 'string' }, senha: { type: 'string' } },
   });
   set('/v1/sessoes/atual', 'delete', { 204: { description: 'Sessão apagada; Set-Cookie expira o cookie' }, 401: error('sessao_invalida') });
-  set('/v1/eu', 'get', { 200: member, 401: error('sessao_invalida') });
+  const profile = { description: 'O Perfil', content: { 'application/json': { schema: { $ref: '#/components/schemas/Perfil' } } } };
+  set('/v1/eu', 'get', {
+    200: { description: 'O membro, com o próprio Perfil', content: { 'application/json': { schema: { $ref: '#/components/schemas/MembroComPerfil' } } } },
+    401: error('sessao_invalida'),
+  });
+  set('/v1/eu/perfil', 'put', { 200: profile, 400: error('dados_invalidos'), 401: error('sessao_invalida') }, {
+    type: 'object',
+    required: ['nome'],
+    properties: {
+      nome: { type: 'string', maxLength: PERSON_NAME_MAX },
+      cargo: { type: 'string', maxLength: JOB_TITLE_MAX },
+      telefone: { type: 'string', maxLength: PHONE_MAX },
+      emoji: { type: 'string', enum: ['', ...STATUS_EMOJIS] },
+      status: { type: 'string', maxLength: STATUS_TEXT_MAX },
+    },
+  });
   set('/v1/eu/senha', 'put', { 204: { description: 'Senha trocada' }, 400: error('dados_invalidos'), 401: error('sessao_invalida'), 422: error('senha_atual_incorreta ou senha_fraca (details.regras_faltando)') }, {
     type: 'object',
     required: ['senha_atual', 'nova_senha'],

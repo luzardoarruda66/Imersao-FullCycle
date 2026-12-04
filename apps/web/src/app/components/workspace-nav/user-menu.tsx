@@ -1,10 +1,12 @@
 "use client";
 
-import { Lock, LogOut } from "lucide-react";
+import { CircleUserRound, Lock, LogOut, Pencil } from "lucide-react";
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { signOutAction } from "@/app/actions/session";
 import { ChangePasswordDialog } from "@/app/components/auth/change-password-dialog";
+import { EditProfileDialog } from "@/app/components/profile/edit-profile-dialog";
 import { Avatar } from "@/app/components/ui/avatar";
 import {
   DropdownMenu,
@@ -14,10 +16,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/app/components/ui/dropdown-menu";
+import { profilePath, type PersonProfile } from "@/lib/people";
 
-/** Menu do usuário, aberto pelo avatar (component set `UserMenu`): cabeçalho com o nome, "Trocar senha" e "Sair do Full Cycle". */
-export function UserMenu({ name }: { name: string }) {
+/** Menu do usuário, aberto pelo avatar (component set `UserMenu`): o nome, o Perfil e a edição dele, a senha e sair. */
+export function UserMenu({ profile }: { profile: PersonProfile }) {
+  const name = profile.nome;
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [, startTransition] = useTransition();
 
   return (
@@ -35,6 +40,16 @@ export function UserMenu({ name }: { name: string }) {
             <span className="text-body font-black text-fg">{name}</span>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
+          <DropdownMenuItem asChild>
+            <Link href={profilePath(profile.id)}>
+              <CircleUserRound size={16} aria-hidden />
+              Perfil
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setEditing(true)}>
+            <Pencil size={16} aria-hidden />
+            Editar perfil
+          </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setDialogOpen(true)}>
             <Lock size={16} aria-hidden />
             Trocar senha
@@ -52,6 +67,7 @@ export function UserMenu({ name }: { name: string }) {
         </DropdownMenuContent>
       </DropdownMenu>
       <ChangePasswordDialog open={dialogOpen} onOpenChange={setDialogOpen} />
+      <EditProfileDialog profile={profile} open={editing} onOpenChange={setEditing} />
     </>
   );
 }

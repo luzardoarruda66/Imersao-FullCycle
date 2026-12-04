@@ -19,7 +19,7 @@ function Field({ label, value }: { label: string; value: string | null }) {
 
 /**
  * Página de Perfil (frames `Pessoas / Perfil / ...`): nome, @usuário, cargo, telefone e status de um membro.
- * Sem e-mail, sem presença (F1-07) e sem edição: todo membro vê o Perfil de todos, o próprio inclusive. O botão de
+ * Sem e-mail, sem presença e sem edição aqui (a do próprio Perfil abre pelo menu do usuário). O botão de
  * conversa direta só aparece no Perfil de outra pessoa: a conversa direta consigo mesmo é recusada (F1-02).
  */
 export function PersonProfile({ person, isSelf }: { person: Profile; isSelf: boolean }) {
@@ -39,7 +39,8 @@ export function PersonProfile({ person, isSelf }: { person: Profile; isSelf: boo
           <dl className="flex flex-col gap-4">
             <Field label="Cargo" value={person.cargo} />
             <Field label="Telefone" value={person.telefone} />
-            <Field label="Status" value={person.status} />
+            {/* O emoji e a mensagem são independentes: aparece o que houver. */}
+            <Field label="Status" value={[person.emoji, person.status].filter(Boolean).join(" ") || null} />
           </dl>
           {!isSelf && <OpenDirectButton personId={person.id} />}
         </div>

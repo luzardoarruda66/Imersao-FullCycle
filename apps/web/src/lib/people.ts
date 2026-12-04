@@ -5,6 +5,7 @@ export interface PersonProfile {
   usuario: string;
   cargo: string | null;
   telefone: string | null;
+  emoji: string | null;
   status: string | null;
 }
 
@@ -17,3 +18,14 @@ export interface PersonSummary {
 
 /** O endereço do Perfil de uma pessoa: pelo id, para o link não quebrar se a operação trocar o @usuário. */
 export const profilePath = (id: string) => `/pessoas/${id}`;
+
+/** Os emojis de status (LLD, "Valores e configuração"), com o nome que o leitor de tela diz no lugar do desenho. */
+export const STATUS_EMOJIS = [
+  { emoji: "💬", name: "Balão de conversa" },
+  { emoji: "🎧", name: "Fones de ouvido" },
+  { emoji: "📅", name: "Calendário" },
+  { emoji: "🍽️", name: "Prato e talheres" },
+  { emoji: "🏠", name: "Casa" },
+  { emoji: "🌴", name: "Palmeira" },
+  { emoji: "🤒", name: "Rosto com termômetro" },
+] as const;

@@ -69,8 +69,8 @@ async function chooseByArrows(page: Page, action: string) {
 }
 
 async function expectNoViolations(page: Page, state: string, { portal = false } = {}) {
-  // Uma animação de entrada pela metade (opacidade parcial) falsearia o contraste.
-  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished)));
+  // Uma animação de entrada pela metade (opacidade parcial) falsearia o contraste; a cancelada no caminho não importa.
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished)));
   // O menu e a dica do Radix são montados no `body`, fora dos marcos da página, e a regra `region` (boa prática, não
   // critério do WCAG) os acusa; só nos estados com eles abertos ela fica de fora.
   const { violations } = await new AxeBuilder({ page }).disableRules(portal ? ["region"] : []).analyze();

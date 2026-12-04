@@ -2,6 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { callChatApi } from "./chat-api";
+import type { PersonProfile } from "@/lib/people";
 import { SESSION_COOKIE } from "@/lib/session-cookie";
 
 export interface Member {
@@ -10,6 +11,8 @@ export interface Member {
   nome: string;
   administrador: boolean;
   permissao_dados: boolean;
+  /** O próprio Perfil, que o menu do usuário e o diálogo "Editar perfil" mostram. */
+  perfil: PersonProfile;
 }
 
 export type SessionState =

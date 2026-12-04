@@ -33,3 +33,10 @@ export const PEOPLE_SEARCH_LIMIT = 20;
 export const QUOTE_EXCERPT_MAX = 140;
 /** Prazo para editar e apagar a própria mensagem: 4 horas depois do envio (PRD da F1-05). */
 export const EDIT_WINDOW_MS = 4 * 60 * 60 * 1000;
+
+// Perfil (LLD, seção 9, "Valores e configuração").
+export const PERSON_NAME_MAX = 80;
+export const JOB_TITLE_MAX = 80;
+export const PHONE_MAX = 30;
+export const STATUS_TEXT_MAX = 100;
+export const STATUS_EMOJIS = ['💬', '🎧', '📅', '🍽️', '🏠', '🌴', '🤒'] as const;

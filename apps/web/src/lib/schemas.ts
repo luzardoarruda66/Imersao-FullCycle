@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { STATUS_EMOJIS } from "./people";
 
 const EMAIL_MESSAGE = "Informe um e-mail válido, como nome@empresa.com.";
 
@@ -36,6 +37,22 @@ export const createChannelSchema = z.object({
     .max(CHANNEL_NAME_MAX, `O nome pode ter no máximo ${CHANNEL_NAME_MAX} caracteres.`),
   // Sem tipo escolhido de antemão: quem não escolhe vê o erro, e nenhum canal sai público por engano.
   tipo: z.enum(["publico", "privado"], { error: "Escolha se o canal é público ou privado." }),
+});
+
+export const PERSON_NAME_MAX = 80;
+export const JOB_TITLE_MAX = 80;
+export const PHONE_MAX = 30;
+export const STATUS_TEXT_MAX = 100;
+
+const optionalText = (label: string, max: number) => z.string().trim().max(max, `${label} pode ter no máximo ${max} caracteres.`);
+
+/** O Perfil que o próprio membro edita: aparado, e o opcional vazio apaga o que havia. */
+export const updateProfileSchema = z.object({
+  nome: z.string().trim().min(1, "Informe seu nome completo.").max(PERSON_NAME_MAX, `O nome pode ter no máximo ${PERSON_NAME_MAX} caracteres.`),
+  cargo: optionalText("O cargo", JOB_TITLE_MAX),
+  telefone: optionalText("O telefone", PHONE_MAX),
+  emoji: z.enum(["", ...STATUS_EMOJIS.map((item) => item.emoji)]),
+  status: optionalText("A mensagem de status", STATUS_TEXT_MAX),
 });
 
 export const sendMessageSchema = z.object({

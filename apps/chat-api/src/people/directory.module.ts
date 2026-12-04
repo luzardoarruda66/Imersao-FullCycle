@@ -4,10 +4,11 @@ import { PersonEntity } from '../database/entities/person.entity.js';
 import { DirectoryController } from './directory.controller.js';
 import { DirectoryService } from './directory.service.js';
 
-/** Leitura de pessoas: a busca e o Perfil. Só leitura; quem cria e troca contas é o módulo de contas. */
+/** Pessoas: a busca, o Perfil e a edição do próprio. Quem cria e troca contas é o módulo de contas. */
 @Module({
   imports: [TypeOrmModule.forFeature([PersonEntity])],
   controllers: [DirectoryController],
   providers: [DirectoryService],
+  exports: [DirectoryService],
 })
 export class DirectoryModule {}

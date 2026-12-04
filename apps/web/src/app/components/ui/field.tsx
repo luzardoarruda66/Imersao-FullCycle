@@ -18,18 +18,22 @@ export function Input({ className, ...props }: React.ComponentProps<"input">) {
 interface FieldProps {
   id: string;
   label: string;
+  /** Acrescenta "(opcional)" ao rótulo. */
+  optional?: boolean;
   hint?: string;
   error?: string;
   children: (aria: { id: string; "aria-invalid"?: true; "aria-describedby"?: string }) => React.ReactNode;
 }
 
 /** Rótulo + controle + dica ou erro. O erro é anunciado por leitor de tela (`role="alert"`). */
-export function Field({ id, label, hint, error, children }: FieldProps) {
+export function Field({ id, label, optional, hint, error, children }: FieldProps) {
   const describedBy = error ? `${id}-erro` : hint ? `${id}-dica` : undefined;
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-body font-bold text-fg">
         {label}
+        {optional && " "}
+        {optional && <span className="font-normal text-fg-muted">(opcional)</span>}
       </label>
       {children({ id, "aria-invalid": error ? true : undefined, "aria-describedby": describedBy })}
       {error ? (

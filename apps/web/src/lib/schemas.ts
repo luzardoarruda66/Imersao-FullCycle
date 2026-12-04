@@ -46,6 +46,8 @@ export const sendMessageSchema = z.object({
     .max(MESSAGE_TEXT_MAX, MESSAGE_OVER_LIMIT),
   /** A mensagem que esta cita; ausente ou vazia é uma mensagem sem citação. */
   citacaoId: z.preprocess((value) => (value === "" ? undefined : value), z.uuid().optional()),
+  /** Identificador de envio, gerado pelo campo: o mesmo a cada nova tentativa da mesma mensagem. */
+  envioId: z.preprocess((value) => (value === "" ? undefined : value), z.uuid().optional()),
 });
 
 /** O texto novo de uma mensagem editada: as mesmas regras do envio. */

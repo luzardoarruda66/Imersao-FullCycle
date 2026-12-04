@@ -54,7 +54,7 @@ describe("MessageComposer: citação", () => {
     const { user, field } = setup();
     await user.type(field, "Vi sim{Enter}");
     await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
-    expect(Object.fromEntries(action.mock.calls[0]![2])).toEqual({ texto: "Vi sim", citacao_id: QUOTE_ID });
+    expect(Object.fromEntries(action.mock.calls[0]![2])).toEqual({ texto: "Vi sim", citacao_id: QUOTE_ID, envio_id: expect.any(String) });
   });
 
   it("sem citação, o envio não leva citacao_id", async () => {
@@ -62,7 +62,7 @@ describe("MessageComposer: citação", () => {
     const { user, field } = setup(null);
     await user.type(field, "oi{Enter}");
     await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
-    expect(Object.fromEntries(action.mock.calls[0]![2])).toEqual({ texto: "oi" });
+    expect(Object.fromEntries(action.mock.calls[0]![2])).toEqual({ texto: "oi", envio_id: expect.any(String) });
   });
 
   it("cancela a citação pelo botão, sem apagar o texto digitado", async () => {

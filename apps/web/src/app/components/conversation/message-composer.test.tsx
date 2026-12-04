@@ -35,7 +35,7 @@ describe("MessageComposer", () => {
     await waitFor(() => expect(onSent).toHaveBeenCalledWith(sent));
     expect(action).toHaveBeenCalledTimes(1);
     expect(action.mock.calls[0]![0]).toBe("c1");
-    expect(Object.fromEntries(action.mock.calls[0]![2])).toEqual({ texto: "oi" });
+    expect(Object.fromEntries(action.mock.calls[0]![2])).toEqual({ texto: "oi", envio_id: expect.any(String) });
     await waitFor(() => expect(field).toHaveValue(""));
   });
 
@@ -88,5 +88,54 @@ describe("MessageComposer", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("O texto foi mantido");
     expect(field).toHaveValue("meu texto importante");
     expect(onSent).not.toHaveBeenCalled();
+  });
+});
+
+describe("MessageComposer: identificador de envio", () => {
+  beforeEach(() => action.mockReset());
+  const failed = { status: "error", message: "Não foi possível enviar." } as const;
+  const sendIds = () => action.mock.calls.map((call) => call[2].get("envio_id"));
+  const retry = async (user: ReturnType<typeof userEvent.setup>, field: HTMLElement, calls: number) => {
+    await waitFor(() => expect(screen.getByRole("button", { name: "Enviar mensagem" })).toBeEnabled());
+    await user.type(field, "{Enter}");
+    await waitFor(() => expect(action).toHaveBeenCalledTimes(calls));
+  };
+
+  it("reusa o identificador ao tentar de novo e gera outro para a mensagem seguinte", async () => {
+    action.mockResolvedValueOnce(failed).mockResolvedValue({ status: "sent", message: sent });
+    const { user, field } = setup();
+    await user.type(field, "oi{Enter}");
+    await screen.findByRole("alert");
+    await retry(user, field, 2);
+    await waitFor(() => expect(field).toHaveValue(""));
+    await user.type(field, "oi{Enter}");
+    await waitFor(() => expect(action).toHaveBeenCalledTimes(3));
+    const [first, second, next] = sendIds();
+    expect(first).toMatch(/^[0-9a-f-]{36}$/);
+    expect(second).toBe(first);
+    expect(next).not.toBe(first);
+  });
+
+  it("gera outro identificador se o texto mudou depois da falha, para a mudança não se perder", async () => {
+    action.mockResolvedValue(failed);
+    const { user, field } = setup();
+    await user.type(field, "oi{Enter}");
+    await screen.findByRole("alert");
+    await user.type(field, " de novo");
+    await retry(user, field, 2);
+    const [first, second] = sendIds();
+    expect(second).not.toBe(first);
+  });
+
+  it("com a rede fora, avisa, mantém o texto e reusa o identificador", async () => {
+    action.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue({ status: "sent", message: sent });
+    const { user, field, onSent } = setup();
+    await user.type(field, "oi{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível enviar a mensagem.");
+    expect(field).toHaveValue("oi");
+    await retry(user, field, 2);
+    await waitFor(() => expect(onSent).toHaveBeenCalledWith(sent));
+    const [first, second] = sendIds();
+    expect(second).toBe(first);
   });
 });

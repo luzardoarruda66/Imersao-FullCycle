@@ -1,5 +1,17 @@
 import AxeBuilder from "@axe-core/playwright";
+import type { Page } from "@playwright/test";
 import { account, expect, openUserMenu, signIn, test } from "./fixtures";
+
+/**
+ * Recarrega uma página cuja sessão caiu até ela estar em Entrar. Ela pode estar saindo sozinha no mesmo instante,
+ * e essa navegação aborta o `reload`.
+ */
+async function reloadUntilSignedOut(page: Page) {
+  await expect(async () => {
+    await page.reload();
+    await expect(page).toHaveURL(/\/entrar/, { timeout: 2000 });
+  }).toPass({ timeout: 15_000 });
+}
 
 test.describe("Entrar", () => {
   test("link guardado: sem sessão cai em Entrar e volta ao link depois de entrar", async ({ page }) => {
@@ -101,8 +113,7 @@ test.describe("Sessão e abas", () => {
     await page.getByRole("menuitem", { name: "Sair do Full Cycle" }).click();
     await expect(page).toHaveURL(/\/entrar/);
 
-    await second.reload();
-    await expect(second).toHaveURL(/\/entrar/);
+    await reloadUntilSignedOut(second);
   });
 
   test("cookie que a API não reconhece é apagado, sem laço entre as telas", async ({ page, context }) => {
@@ -165,8 +176,7 @@ test.describe("Trocar a senha", () => {
     // A sessão deste navegador continua; a do outro caiu.
     await page.reload();
     await expect(page).toHaveURL("/");
-    await otherPage.reload();
-    await expect(otherPage).toHaveURL(/\/entrar/);
+    await reloadUntilSignedOut(otherPage);
     await other.close();
   });
 });

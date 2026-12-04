@@ -16,7 +16,7 @@ export class PersonEntity {
   @Column({ type: 'text', unique: true })
   username: string;
 
-  /** Cargo, telefone e status: opcionais, lidos pelo Perfil (F1-03) e escritos pela F1-07. */
+  /** Cargo, telefone, emoji e mensagem de status: opcionais, editados pelo próprio membro (F1-07). */
   @Column({ type: 'text', name: 'job_title', nullable: true })
   jobTitle: string | null;
 
@@ -25,6 +25,9 @@ export class PersonEntity {
 
   @Column({ type: 'text', name: 'status_text', nullable: true })
   statusText: string | null;
+
+  @Column({ type: 'text', name: 'status_emoji', nullable: true })
+  statusEmoji: string | null;
 
   @Column({ type: 'text', name: 'password_hash' })
   passwordHash: string;

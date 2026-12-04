@@ -106,11 +106,11 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "O membro",
+            "description": "O membro, com o próprio Perfil",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Membro"
+                  "$ref": "#/components/schemas/MembroComPerfil"
                 }
               }
             }
@@ -126,7 +126,93 @@
             }
           }
         },
-        "summary": "O membro da sessão",
+        "summary": "O membro da sessão, com o próprio Perfil",
+        "tags": [
+          "eu"
+        ]
+      }
+    },
+    "/v1/eu/perfil": {
+      "put": {
+        "operationId": "MeController_updateProfile",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "nome"
+                ],
+                "properties": {
+                  "nome": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "cargo": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "telefone": {
+                    "type": "string",
+                    "maxLength": 30
+                  },
+                  "emoji": {
+                    "type": "string",
+                    "enum": [
+                      "",
+                      "💬",
+                      "🎧",
+                      "📅",
+                      "🍽️",
+                      "🏠",
+                      "🌴",
+                      "🤒"
+                    ]
+                  },
+                  "status": {
+                    "type": "string",
+                    "maxLength": 100
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "O Perfil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Perfil"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "dados_invalidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sessao_invalida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Editar o próprio Perfil",
         "tags": [
           "eu"
         ]
@@ -196,6 +282,56 @@
         "summary": "Trocar a própria senha",
         "tags": [
           "eu"
+        ]
+      }
+    },
+    "/v1/pessoas": {
+      "get": {
+        "operationId": "DirectoryController_search",
+        "parameters": [
+          {
+            "name": "busca",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "",
+              "type": "string"
+            },
+            "description": "Parte do nome ou do @usuário; vazia lista os primeiros membros"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Buscar pessoas por parte do nome ou do @usuário",
+        "tags": [
+          "pessoas"
+        ]
+      }
+    },
+    "/v1/pessoas/{id}": {
+      "get": {
+        "operationId": "DirectoryController_profile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "O Perfil de um membro: nome, @usuário, cargo, telefone e status",
+        "tags": [
+          "pessoas"
         ]
       }
     },
@@ -624,56 +760,6 @@
           "membros"
         ]
       }
-    },
-    "/v1/pessoas": {
-      "get": {
-        "operationId": "DirectoryController_search",
-        "parameters": [
-          {
-            "name": "busca",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "default": "",
-              "type": "string"
-            },
-            "description": "Parte do nome ou do @usuário; vazia lista os primeiros membros"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "summary": "Buscar pessoas por parte do nome ou do @usuário",
-        "tags": [
-          "pessoas"
-        ]
-      }
-    },
-    "/v1/pessoas/{id}": {
-      "get": {
-        "operationId": "DirectoryController_profile",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "summary": "O Perfil de um membro: nome, @usuário, cargo, telefone e status",
-        "tags": [
-          "pessoas"
-        ]
-      }
     }
   },
   "info": {
@@ -760,6 +846,74 @@
             "type": "boolean"
           }
         }
+      },
+      "Perfil": {
+        "type": "object",
+        "required": [
+          "id",
+          "nome",
+          "usuario",
+          "cargo",
+          "telefone",
+          "emoji",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "usuario": {
+            "type": "string"
+          },
+          "cargo": {
+            "type": "string",
+            "nullable": true
+          },
+          "telefone": {
+            "type": "string",
+            "nullable": true
+          },
+          "emoji": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "💬",
+              "🎧",
+              "📅",
+              "🍽️",
+              "🏠",
+              "🌴",
+              "🤒",
+              null
+            ]
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "MembroComPerfil": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Membro"
+          },
+          {
+            "type": "object",
+            "required": [
+              "perfil"
+            ],
+            "properties": {
+              "perfil": {
+                "$ref": "#/components/schemas/Perfil"
+              }
+            }
+          }
+        ]
       }
     }
   }

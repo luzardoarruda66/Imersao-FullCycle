@@ -31,6 +31,7 @@ describe('Pessoas e perfis (e2e HTTP)', () => {
         usuario: 'bia',
         cargo: 'Product Designer',
         telefone: '(11) 91234-5678',
+        emoji: null,
         status: 'Em reunião até as 15h',
       });
     });
@@ -38,20 +39,20 @@ describe('Pessoas e perfis (e2e HTTP)', () => {
     it('devolve nulo nos campos que a pessoa não preencheu', async () => {
       const res = await as(t, ana.sid).get(`/v1/pessoas/${bia.id}`);
       expect(res.status).toBe(200);
-      expect(res.body).toEqual({ id: bia.id, nome: 'Bia', usuario: 'bia', cargo: null, telefone: null, status: null });
+      expect(res.body).toEqual({ id: bia.id, nome: 'Bia', usuario: 'bia', cargo: null, telefone: null, emoji: null, status: null });
     });
 
     it('devolve o Perfil do próprio membro igual ao dos outros', async () => {
       const res = await as(t, ana.sid).get(`/v1/pessoas/${ana.id}`);
       expect(res.status).toBe(200);
-      expect(Object.keys(res.body).sort()).toEqual(['cargo', 'id', 'nome', 'status', 'telefone', 'usuario']);
+      expect(Object.keys(res.body).sort()).toEqual(['cargo', 'emoji', 'id', 'nome', 'status', 'telefone', 'usuario']);
       expect(res.body.id).toBe(ana.id);
     });
 
     it('nunca devolve e-mail, papel de administrador nem permissão de dados', async () => {
       await t.dataSource.getRepository(PersonEntity).update({ id: bia.id }, { isAdmin: true, hasDataPermission: true });
       const res = await as(t, ana.sid).get(`/v1/pessoas/${bia.id}`);
-      expect(Object.keys(res.body).sort()).toEqual(['cargo', 'id', 'nome', 'status', 'telefone', 'usuario']);
+      expect(Object.keys(res.body).sort()).toEqual(['cargo', 'emoji', 'id', 'nome', 'status', 'telefone', 'usuario']);
       expect(JSON.stringify(res.body)).not.toContain('bia@empresa.com');
     });
 

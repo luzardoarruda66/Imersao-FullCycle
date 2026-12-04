@@ -32,7 +32,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-screen">
       <RealtimeConnection />
-      <Rail memberName={session.member.nome} />
+      <Rail profile={session.member.perfil} />
       <Sidebar list={list.kind === "ok" ? list.data : null} />
       <main aria-label="Conversa" className="flex min-w-0 flex-1 flex-col bg-surface">
         {children}

@@ -58,6 +58,8 @@ test.describe("Tempo real e não lidas", () => {
   });
 
   test("o histórico carrega por rolagem e por teclado até o Início da conversa", async ({ browser }) => {
+    // São 55 envios pela tela: num runner lento isso passa do tempo padrão de um teste.
+    test.slow();
     const name = unique("historico");
     const [ana, bia] = await Promise.all([openSession(browser, account("tempo-a")), openSession(browser, account("tempo-b"))]);
 

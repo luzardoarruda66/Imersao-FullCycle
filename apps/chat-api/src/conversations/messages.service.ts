@@ -63,10 +63,14 @@ export class MessagesService {
   /**
    * Grava a mensagem e as menções e soma 1 a `nao_lidas` de cada participante que não é o autor, e 1 a `mencoes` de
    * cada mencionado, na mesma transação e num único comando (incremento no próprio `UPDATE`, sem ler antes). O evento
-   * sai só depois do commit (ADR 0025).
+   * sai só depois do commit (ADR 0025). Um `sendId` que o autor já usou devolve a mensagem gravada, sem gravar,
+   * contar nem publicar de novo.
    */
-  async send(conversationId: string, authorId: string, text: string, quoteId?: string): Promise<ChatMessage> {
+  async send(conversationId: string, authorId: string, text: string, quoteId?: string, sendId?: string): Promise<ChatMessage> {
     const conversation = await this.access.requireAccess(conversationId, authorId);
+    // Antes das conferências do envio: o reenvio vale mesmo que, depois da primeira gravação, a citada tenha sido apagada.
+    const sent = sendId === undefined ? null : await this.sentWith(conversation.id, authorId, sendId);
+    if (sent) return sent;
     const everyone = await this.access.participantIds(conversation);
     // Ordem fixa: duas transações que somam nas mesmas linhas as travam na mesma ordem, sem impasse.
     const others = everyone.filter((id) => id !== authorId).sort();
@@ -75,14 +79,24 @@ export class MessagesService {
     const id = uuidv7();
     const createdAt = new Date();
 
-    const { message, counts } = await this.dataSource.transaction(async (manager) => {
+    const stored = await this.dataSource.transaction(async (manager) => {
       // A citada é lida e travada para compartilhar na transação: uma exclusão que chegue agora espera a mensagem entrar.
       const quote = quoteId === undefined ? null : await this.requireQuotable(manager, conversation.id, quoteId);
       const [author] = await manager.query<{ name: string; username: string }[]>(
         `SELECT name, username FROM people WHERE id = $1`,
         [authorId],
       );
-      await manager.insert(MessageEntity, { id, conversationId: conversation.id, authorId, text, createdAt, quotedMessageId: quote?.id ?? null });
+      // O conflito no identificador de envio é tolerado: um envio igual em paralelo espera o primeiro confirmar e
+      // não grava nada.
+      const inserted = await manager
+        .createQueryBuilder()
+        .insert()
+        .into(MessageEntity)
+        .values({ id, conversationId: conversation.id, authorId, text, createdAt, quotedMessageId: quote?.id ?? null, sendId: sendId ?? null })
+        .orIgnore()
+        .returning(['id'])
+        .execute();
+      if ((inserted.raw as unknown[]).length === 0) return null;
       if (mentioned.length > 0) {
         await manager.insert(MentionEntity, mentioned.map((mention) => ({ messageId: id, personId: mention.id, createdAt })));
       }
@@ -116,10 +130,26 @@ export class MessagesService {
       }, mentioned);
       return { message, counts };
     });
+    if (!stored) return (await this.sentWith(conversation.id, authorId, sendId!))!;
+    const { message, counts } = stored;
 
     // A publicação nunca derruba o envio: o dado já está gravado.
     await this.events.messageCreated(conversation, message, [...new Set([...everyone, authorId])], (personId) => counts.get(personId) ?? { nao_lidas: 0, mencoes: 0 });
     return message;
+  }
+
+  /**
+   * A mensagem que o autor já gravou com este identificador de envio, ou `null`. O identificador vale numa conversa
+   * só: usado em outra, o pedido é recusado.
+   */
+  private async sentWith(conversationId: string, authorId: string, sendId: string): Promise<ChatMessage | null> {
+    const row = await this.dataSource.getRepository(MessageEntity).findOne({
+      select: { id: true, conversationId: true },
+      where: { authorId, sendId },
+    });
+    if (!row) return null;
+    if (row.conversationId !== conversationId) throw invalidField('envio_id', 'Este identificador de envio já foi usado.');
+    return this.messageById(conversationId, row.id);
   }
 
   /**

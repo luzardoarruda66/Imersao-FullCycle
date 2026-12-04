@@ -129,7 +129,7 @@ describe("MessageComposer: lista de @", () => {
     expect(screen.queryAllByRole("option")).toHaveLength(0);
     await user.keyboard("{Enter}");
     await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
-    expect(Object.fromEntries(action.mock.calls[0]![2])).toEqual({ texto: "@zz" });
+    expect(Object.fromEntries(action.mock.calls[0]![2])).toEqual({ texto: "@zz", envio_id: expect.any(String) });
   });
 
   it("avisa quando a busca falha, sem derrubar o campo", async () => {

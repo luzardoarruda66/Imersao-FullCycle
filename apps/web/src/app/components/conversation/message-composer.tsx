@@ -3,12 +3,13 @@
 import type { ChatMessage } from "chat-events";
 import { CornerUpLeft, SendHorizontal, X } from "lucide-react";
 import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { unstable_rethrow } from "next/navigation";
 import useSWR from "swr";
 import { sendMessageAction, type SendMessageState } from "@/app/actions/conversations";
 import { MentionList, mentionOptionId } from "@/app/components/conversation/mention-list";
 import { IconButton } from "@/app/components/ui/icon-button";
 import { cn } from "@/app/utils/cn";
-import { excerptOf } from "@/lib/messages";
+import { excerptOf, SEND_FAILED } from "@/lib/messages";
 import { activeMention, insertMention, matchesTerm } from "@/lib/mentions";
 import type { PersonSummary } from "@/lib/people";
 import { MESSAGE_OVER_LIMIT, MESSAGE_TEXT_MAX } from "@/lib/schemas";
@@ -24,7 +25,8 @@ async function fetchMentionable(url: string, signal: AbortSignal): Promise<Perso
 
 /**
  * Campo de envio (component `MessageComposer`): Enter envia, Shift+Enter quebra a linha, limite de 4.000 caracteres.
- * Se o envio falha, o texto fica no campo para tentar de novo sem digitar tudo. Digitar `@` abre a lista dos
+ * Se o envio falha, o texto fica no campo para tentar de novo sem digitar tudo, com o mesmo identificador de envio:
+ * se a primeira tentativa chegou a gravar, a API não duplica a mensagem. Digitar `@` abre a lista dos
  * participantes da conversa (setas, Enter ou Tab escolhem, Esc fecha); com a lista aberta e com resultado, Enter
  * escolhe em vez de enviar. Com uma citação, mostra "Citando <nome>" sobre o campo (Esc ou o botão cancelam) e leva o
  * `citacao_id` no envio.
@@ -55,10 +57,23 @@ export function MessageComposer({
   const field = useRef<HTMLTextAreaElement>(null);
   const pendingCaret = useRef<number | null>(null);
   const listId = useId();
+  // Vale para uma mensagem: outro texto, outra citação ou outra conversa pedem outro, senão a API devolveria a antiga.
+  const attempt = useRef<{ message: string; sendId: string } | null>(null);
   const [state, formAction, pending] = useActionState(
-    async (previous: SendMessageState, formData: FormData) => {
-      const result = await sendMessageAction(conversationId, previous, formData);
+    async (previous: SendMessageState, formData: FormData): Promise<SendMessageState> => {
+      const message = JSON.stringify([conversationId, String(formData.get("texto")).trim(), formData.get("citacao_id")]);
+      if (attempt.current?.message !== message) attempt.current = { message, sendId: crypto.randomUUID() };
+      formData.set("envio_id", attempt.current.sendId);
+      let result: SendMessageState;
+      try {
+        result = await sendMessageAction(conversationId, previous, formData);
+      } catch (error) {
+        // O redirecionamento da sessão inválida também chega como erro, e é do Next.
+        unstable_rethrow(error);
+        return { status: "error", message: SEND_FAILED };
+      }
       if (result.status === "sent") {
+        attempt.current = null;
         setText("");
         onSent(result.message);
       }

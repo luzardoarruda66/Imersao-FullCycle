@@ -31,9 +31,13 @@ export type EditMessageDto = z.infer<typeof editMessageSchema>;
 export const readSchema = z.object({ mensagem_id: memberId });
 export type ReadDto = z.infer<typeof readSchema>;
 
-/** `citacao_id`: a mensagem que esta cita; a conferência de que é da mesma conversa e não foi apagada é do serviço. */
+/**
+ * `citacao_id`: a mensagem que esta cita; a conferência de que é da mesma conversa e não foi apagada é do serviço.
+ * `envio_id`: o identificador de envio, gerado no cliente; repeti-lo devolve a mensagem já gravada.
+ */
 export const sendMessageSchema = z.object({
   texto: z.string().trim().min(1).max(MESSAGE_TEXT_MAX),
   citacao_id: memberId.optional(),
+  envio_id: memberId.optional(),
 });
 export type SendMessageDto = z.infer<typeof sendMessageSchema>;

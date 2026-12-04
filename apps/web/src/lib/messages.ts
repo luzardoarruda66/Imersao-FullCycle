@@ -102,3 +102,5 @@ export function groupByDay(messages: ChatMessage[], now: Date): DayGroup[] {
   }
   return groups;
 }
+
+export const SEND_FAILED = "Não foi possível enviar a mensagem. Verifique a conexão e tente de novo. O texto foi mantido.";

@@ -4,6 +4,7 @@ import { PersonEntity } from './person.entity.js';
 
 @Entity('messages')
 @Index('messages_conversation_created_idx', ['conversationId', 'createdAt', 'id'])
+@Index('messages_author_send_key', ['authorId', 'sendId'], { unique: true })
 export class MessageEntity {
   @PrimaryColumn({ type: 'uuid' })
   id: string;
@@ -18,6 +19,10 @@ export class MessageEntity {
 
   @Column({ type: 'text' })
   text: string;
+
+  /** Identificador de envio, gerado no cliente: único por autor, para o reenvio não duplicar. Vazio sem ele. */
+  @Column({ type: 'uuid', name: 'send_id', nullable: true })
+  sendId: string | null;
 
   /** Citação: outra mensagem da mesma conversa (F1-05). */
   @ForeignKey(() => MessageEntity, { name: 'messages_quoted_message_fk', onDelete: 'SET NULL' })

@@ -191,7 +191,7 @@ novas tentativas e idempotência").
 
 ### Concorrência e idempotência
 
-- **Envio de mensagem (`planejada`; ver "Questões em aberto"):** unicidade em (autor, identificador gerado no cliente). A inserção tolera
+- **Envio de mensagem (`existe`):** unicidade em (autor, identificador gerado no cliente). A inserção tolera
   o conflito: se o identificador já existe, a API devolve a mensagem já gravada, com o mesmo
   status de sucesso, e não gera de novo menções, notificações, contadores nem eventos.
 - **Ação de bot:** unicidade em (identificador de pedido, tipo de ação). Tipos: resposta, pergunta
@@ -683,9 +683,6 @@ As decisões que mudam o desenho estão no HLD, seção 10.
 - [ ] Como o BFF obtém o IP do navegador atrás do proxy (depende da PaaS, ainda aberta no HLD).
 - [ ] Função única que monta a mensagem para cada destinatário.
 - [ ] Onde a transação começa e como passa entre módulos.
-- [ ] Idempotência do envio de mensagem ("Concorrência e idempotência"; história 12 da spec da
-      F1-05): a F1-05 foi entregue sem o identificador gerado no cliente, e a F1-06 conta com ele.
-      Em que tarefa entra.
 - [ ] Quem traduz exceção em resposta no Serviço de agentes.
 - [ ] Campos de correlação dos logs.
 - [ ] O que nunca vai para o log, além do que o HLD já diz.

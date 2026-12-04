@@ -37,6 +37,11 @@ describe("sendMessageAction", () => {
     expect(api.mock.calls[0]![1]).toEqual({ method: "POST", body: { texto: "oi" } });
   });
 
+  it("leva o identificador de envio à API", async () => {
+    await sendMessageAction("c1", { status: "idle" }, form({ texto: "oi", envio_id: QUOTE }));
+    expect(api).toHaveBeenCalledWith("/v1/conversas/c1/mensagens", { method: "POST", body: { texto: "oi", envio_id: QUOTE } });
+  });
+
   it("recusa um citacao_id que não é UUID sem chamar a API", async () => {
     const result = await sendMessageAction("c1", { status: "idle" }, form({ texto: "oi", citacao_id: "xyz" }));
     expect(result.status).toBe("error");

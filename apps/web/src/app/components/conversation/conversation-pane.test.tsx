@@ -330,7 +330,7 @@ describe("ConversationPane: citação", () => {
     await user.click(screen.getByRole("button", { name: "Citar" }));
     expect(screen.getByRole("group", { name: "Citação" })).toHaveTextContent("Citando Ana");
     await user.type(screen.getByRole("textbox", { name: "Mensagem para #geral" }), "resposta{Enter}");
-    expect(Object.fromEntries(sendAction.mock.calls[0]![2])).toEqual({ texto: "resposta", citacao_id: "m1" });
+    expect(Object.fromEntries(sendAction.mock.calls[0]![2])).toEqual({ texto: "resposta", citacao_id: "m1", envio_id: expect.any(String) });
     expect(await screen.findByText("resposta")).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Citação" })).not.toBeInTheDocument();
   });

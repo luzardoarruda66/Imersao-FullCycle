@@ -54,10 +54,15 @@ async function tabTo(page: Page, target: Locator, { back = false } = {}) {
 /** Anda no menu aberto com a seta até o item e o escolhe com Enter. */
 async function chooseByArrows(page: Page, action: string) {
   const item = page.getByRole("menuitem", { name: action });
-  await expect(page.getByRole("menu")).toBeVisible();
+  // O menu move o foco num passo seguinte ao da tecla: cada seta espera o foco chegar ao próximo item, senão uma
+  // seta a mais, ainda na fila numa máquina lenta, passaria do item antes do Enter.
+  const focusedItem = () => page.evaluate(() => (document.activeElement?.getAttribute("role") === "menuitem" ? document.activeElement.textContent : null));
+  await expect.poll(focusedItem).not.toBeNull();
   for (let i = 0; i < 6; i++) {
-    if (await item.evaluate((element) => element === document.activeElement)) break;
+    const current = await focusedItem();
+    if (current?.trim() === action) break;
     await page.keyboard.press("ArrowDown");
+    await expect.poll(focusedItem).not.toBe(current);
   }
   await expect(item).toBeFocused();
   await page.keyboard.press("Enter");

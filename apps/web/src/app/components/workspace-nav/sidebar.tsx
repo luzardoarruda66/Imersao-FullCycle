@@ -11,8 +11,10 @@ import { ConnectionIndicator } from "@/app/components/realtime/connection-indica
 import { Avatar } from "@/app/components/ui/avatar";
 import { Button } from "@/app/components/ui/button";
 import { CountBadge } from "@/app/components/ui/count-badge";
+import { StatusEmoji } from "@/app/components/ui/status-emoji";
 import { cn } from "@/app/utils/cn";
 import { conversationPath, type ConversationList, type ConversationListItem } from "@/lib/conversations";
+import { useMember } from "@/lib/live-profiles";
 import { isReadingConversation } from "@/lib/open-conversation";
 import { getRealtimeClient } from "@/lib/realtime/realtime";
 import { badgeSuffix, setCounts } from "@/lib/unread";
@@ -23,6 +25,7 @@ function ConversationLink({ conversation }: { conversation: ConversationListItem
   const active = usePathname() === conversationPath(conversation.id);
   const Icon = conversation.tipo === "canal_privado" ? Lock : Hash;
   const unread = conversation.nao_lidas > 0 || conversation.mencoes > 0;
+  const { nome, emoji } = useMember(conversation.pessoa_id, conversation.nome, conversation.emoji);
   return (
     <Link
       href={conversationPath(conversation.id)}
@@ -33,10 +36,11 @@ function ConversationLink({ conversation }: { conversation: ConversationListItem
         unread && !active && "font-black text-sidebar-fg-strong",
       )}
     >
-      {conversation.tipo === "direta" ? <Avatar name={conversation.nome} size="xs" /> : <Icon size={16} aria-hidden />}
+      {conversation.tipo === "direta" ? <Avatar name={nome} size="xs" /> : <Icon size={16} aria-hidden />}
       {/* Os selos são só visuais; o texto `sr-only` diz as contagens por extenso e faz parte do nome acessível (não é `aria-label`, que contrariaria o texto visível: WCAG 2.5.3). */}
-      <span className="min-w-0 flex-1 truncate">
-        {conversation.nome}
+      <span className="flex min-w-0 flex-1 items-center gap-1.5">
+        <span className="truncate">{nome}</span>
+        <StatusEmoji emoji={emoji} />
         <span className="sr-only">{badgeSuffix(conversation.nao_lidas, conversation.mencoes)}</span>
       </span>
       <CountBadge count={conversation.mencoes} tone="mention" />

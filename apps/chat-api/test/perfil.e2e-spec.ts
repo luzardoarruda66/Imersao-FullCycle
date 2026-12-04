@@ -71,6 +71,59 @@ describe('Editar o próprio Perfil (e2e HTTP)', () => {
     expect((await as(t, ana.sid).put(`/v1/pessoas/${bia.id}`, full)).status).toBe(404);
   });
 
+  it('avisa todos os membros em até 1 s, com o Perfil inteiro, e repõe o aviso a quem estava fora', async () => {
+    const tabs = [await t.connect({ cookie: ana.sid }), await t.connect({ cookie: bia.sid })];
+    await Promise.all(tabs.map((tab) => tab.waitFor(() => tab.ready.length === 1)));
+    const times: number[] = [];
+    for (let round = 0; round < 20; round++) {
+      const started = Date.now();
+      expect((await save(ana, { ...full, status: `rodada ${round}` })).status).toBe(200);
+      await tabs[1]!.waitFor(() => tabs[1]!.events.length === round + 1);
+      times.push(Date.now() - started);
+    }
+    expect(times.sort((a, b) => a - b)[Math.ceil(times.length * 0.95) - 1]).toBeLessThanOrEqual(1000);
+    const last = { id: ana.id, usuario: 'ana', ...full, status: 'rodada 19' };
+    for (const tab of tabs) {
+      await tab.waitFor(() => tab.events.length === 20);
+      expect(tab.events.at(-1)).toMatchObject({ tipo: 'perfil_atualizado', dados: last });
+    }
+
+    const since = tabs[1]!.events.at(-1)!.id;
+    tabs[1]!.socket.disconnect();
+    await save(ana, { ...full, nome: 'Ana Lima' });
+    const back = await t.connect({ cookie: bia.sid, lastEvent: since });
+    await back.waitFor(() => back.events.length === 1);
+    expect(back.events[0]).toMatchObject({ tipo: 'perfil_atualizado', dados: { id: ana.id, nome: 'Ana Lima' } });
+  });
+
+  it('salvar sem mudança, mesmo com espaços a mais, não publica nada', async () => {
+    await save(ana, full);
+    const tab = await t.connect({ cookie: bia.sid });
+    await tab.waitFor(() => tab.ready.length === 1);
+    expect((await save(ana, { ...full, nome: '  Ana Souza  ' })).body).toMatchObject(full);
+    await save(ana, { ...full, status: 'outra' });
+    await tab.waitFor(() => tab.events.length >= 1);
+    expect(tab.events.map((event) => (event.dados as { status: string }).status)).toEqual(['outra']);
+  });
+
+  it('o nome e o emoji novos saem no autor, na citação, na busca e na conversa direta', async () => {
+    const direct = (await as(t, bia.sid).post('/v1/conversas/diretas', { membro_id: ana.id })).body;
+    const first = (await as(t, ana.sid).post(`/v1/conversas/${direct.id}/mensagens`, { texto: 'oi' })).body;
+    expect(first.autor.emoji).toBeNull();
+    await save(ana, full);
+    const reply = (await as(t, bia.sid).post(`/v1/conversas/${direct.id}/mensagens`, { texto: 'olá', citacao_id: first.id })).body;
+    const author = { id: ana.id, nome: 'Ana Souza', usuario: 'ana', emoji: '🎧' };
+    expect(reply.citacao.autor).toEqual(author);
+    const history = (await as(t, bia.sid).get(`/v1/conversas/${direct.id}/mensagens`)).body.mensagens;
+    expect(history[0].autor).toEqual(author);
+    expect(history[1].citacao.autor).toEqual(author);
+    expect((await as(t, ana.sid).post(`/v1/conversas/${direct.id}/mensagens`, { texto: 'de novo' })).body.autor).toEqual(author);
+    const other = { nome: 'Ana Souza', pessoa_id: ana.id, emoji: '🎧' };
+    expect((await as(t, bia.sid).get('/v1/conversas')).body.diretas[0]).toMatchObject(other);
+    expect((await as(t, bia.sid).get(`/v1/conversas/${direct.id}`)).body).toMatchObject(other);
+    expect((await as(t, bia.sid).get('/v1/pessoas?busca=ana')).body.pessoas[0]).toMatchObject(author);
+  });
+
   it('sem sessão, recusa', async () => {
     const res = await save({ sid: undefined }, full);
     expect(res.status).toBe(401);

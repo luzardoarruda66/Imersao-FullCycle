@@ -17,6 +17,9 @@ export interface ConversationSummary {
   tipo: ConversationType;
   /** O nome do canal; na conversa direta, o nome da outra pessoa. */
   nome: string;
+  /** Só na conversa direta: a outra pessoa, para a tela trocar o nome e o emoji dela em tempo real. */
+  pessoa_id?: string;
+  emoji?: string | null;
 }
 
 /** Um item da lista da lateral: a conversa com as contagens da pessoa (LLD, "Interfaces"). */
@@ -65,8 +68,8 @@ export class ConversationsService {
     const [publics, privates, directs, countRows] = await Promise.all([
       channels('canal_publico'),
       channels('canal_privado'),
-      this.dataSource.query<{ id: string; name: string }[]>(
-        `SELECT c.id, p.name
+      this.dataSource.query<{ id: string; name: string; person_id: string; emoji: string | null }[]>(
+        `SELECT c.id, p.name, p.id AS person_id, p.status_emoji AS emoji
            FROM conversations c
            JOIN conversation_participants me ON me.conversation_id = c.id AND me.person_id = $1
            JOIN conversation_participants other ON other.conversation_id = c.id AND other.person_id <> $1
@@ -91,7 +94,7 @@ export class ConversationsService {
     return {
       canais_publicos: publics.map(channel),
       canais_privados: privates.map(channel),
-      diretas: directs.map((row) => withCounts({ id: row.id, tipo: 'direta', nome: row.name })),
+      diretas: directs.map((row) => withCounts({ id: row.id, tipo: 'direta', nome: row.name, pessoa_id: row.person_id, emoji: row.emoji })),
     };
   }
 
@@ -162,7 +165,7 @@ export class ConversationsService {
     }
     if (!conversation) throw new Error('A conversa direta deveria existir depois do conflito do índice único.');
     if (created) await this.events.conversationVisible(conversation.id, [personId, otherId]);
-    return { id: conversation.id, tipo: 'direta', nome: other.name };
+    return { id: conversation.id, tipo: 'direta', nome: other.name, pessoa_id: other.id, emoji: other.statusEmoji };
   }
 
   /** Convida membros para um canal privado; quem já participa fica como está. */
@@ -195,12 +198,12 @@ export class ConversationsService {
 
   private async summarize(conversation: ConversationEntity, personId: string): Promise<ConversationSummary> {
     if (conversation.type !== 'direta') return { id: conversation.id, tipo: conversation.type, nome: conversation.name ?? '' };
-    const rows = await this.dataSource.query<{ name: string }[]>(
-      `SELECT p.name FROM conversation_participants cp JOIN people p ON p.id = cp.person_id
+    const [other] = await this.dataSource.query<{ id: string; name: string; emoji: string | null }[]>(
+      `SELECT p.id, p.name, p.status_emoji AS emoji FROM conversation_participants cp JOIN people p ON p.id = cp.person_id
         WHERE cp.conversation_id = $1 AND cp.person_id <> $2`,
       [conversation.id, personId],
     );
-    return { id: conversation.id, tipo: 'direta', nome: rows[0]?.name ?? '' };
+    return { id: conversation.id, tipo: 'direta', nome: other?.name ?? '', pessoa_id: other?.id, emoji: other?.emoji ?? null };
   }
 
   private async participantsOf(conversationId: string): Promise<Participant[]> {

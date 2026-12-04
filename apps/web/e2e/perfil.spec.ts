@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { account, expect, openUserMenu, signIn, test } from "./fixtures";
+import { account, expect, openSession, openUserMenu, signIn, submitMessage, test } from "./fixtures";
 
 test.describe("Editar perfil", () => {
   test("pelo menu, só com o teclado, o membro salva o Perfil e o vê na página dele", async ({ page }) => {
@@ -33,5 +33,45 @@ test.describe("Editar perfil", () => {
     await page.getByRole("menuitem", { name: "Perfil", exact: true }).press("Enter");
     await expect(page.getByRole("heading", { level: 1, name: "Perfil" })).toBeVisible();
     await expect(page.getByRole("definition")).toHaveText(["Engenheira", "+55 11 98888-0001", `🎧 ${status}`]);
+  });
+
+  test("o nome e o emoji novos chegam a outra pessoa sem recarregar", async ({ browser }) => {
+    const [editor, viewer] = await Promise.all([openSession(browser, account("perfil")), openSession(browser, account("link"))]);
+
+    await viewer.getByRole("button", { name: "Nova conversa" }).first().click();
+    await viewer.getByRole("searchbox", { name: "Buscar por nome ou @usuário" }).fill("e2e-perfil");
+    await viewer.getByRole("list", { name: "Pessoas" }).getByRole("button").first().click();
+    await viewer.waitForURL(/\/conversas\/[0-9a-f-]+$/);
+    await editor.goto(new URL(viewer.url()).pathname);
+    const text = `oi ${Date.now().toString(36)}`;
+    await editor.getByRole("textbox", { name: /^Mensagem para/ }).fill(text);
+    await submitMessage(editor);
+    await expect(viewer.getByText(text)).toBeVisible();
+
+    const name = `E2E perfil ${Date.now().toString(36)}`;
+    await openUserMenu(editor);
+    await editor.getByRole("menuitem", { name: "Editar perfil" }).click();
+    const dialog = editor.getByRole("dialog", { name: "Editar perfil" });
+    await dialog.getByLabel("Nome completo").fill(name);
+    const palm = dialog.getByRole("radio", { name: "Palmeira" });
+    if (!(await palm.isChecked())) await palm.click();
+    await dialog.getByRole("button", { name: "Salvar" }).click();
+    await expect(dialog).toBeHidden();
+
+    await expect(viewer.getByRole("heading", { level: 1, name: new RegExp(name) })).toBeVisible();
+    await expect(viewer.getByRole("navigation", { name: "Lista de conversas" }).getByRole("link", { name: new RegExp(`${name}.*Palmeira`) })).toBeVisible();
+    const message = viewer.getByRole("listitem").filter({ hasText: text });
+    await expect(message.getByText(name, { exact: true })).toBeVisible();
+    await expect(message.getByRole("img", { name: "Palmeira" })).toBeVisible();
+    expect((await new AxeBuilder({ page: viewer }).analyze()).violations).toEqual([]);
+
+    // O nome volta ao da conta: os outros cenários e as próximas rodadas contam com ele.
+    await openUserMenu(editor);
+    await editor.getByRole("menuitem", { name: "Editar perfil" }).click();
+    await dialog.getByLabel("Nome completo").fill("E2E perfil");
+    await dialog.getByRole("button", { name: "Salvar" }).click();
+    await expect(viewer.getByRole("heading", { level: 1, name: /^E2E perfil Palmeira$/ })).toBeVisible();
+
+    await Promise.all([editor.context().close(), viewer.context().close()]);
   });
 });

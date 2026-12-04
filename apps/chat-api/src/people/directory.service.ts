@@ -25,6 +25,7 @@ export interface PersonSummary {
   id: string;
   nome: string;
   usuario: string;
+  emoji: string | null;
 }
 
 /** O nome sem acento e em minúsculas: a base da busca e da ordem (LLD, "Dados"; extensão `unaccent`). */
@@ -45,7 +46,7 @@ export class DirectoryService {
     const normalized = normalizeUsername(term);
     const query = this.people
       .createQueryBuilder('p')
-      .select(['p.id', 'p.name', 'p.username'])
+      .select(['p.id', 'p.name', 'p.username', 'p.statusEmoji'])
       .where('p.id <> :personId', { personId })
       .orderBy(PLAIN_NAME, 'ASC')
       .addOrderBy('p.id', 'ASC')
@@ -55,17 +56,25 @@ export class DirectoryService {
       query.andWhere(`(${PLAIN_NAME} LIKE ${like} OR p.username LIKE ${like})`, { term: escapeLike(normalized) });
     }
     const rows = await query.getMany();
-    return rows.map((row) => ({ id: row.id, nome: row.name, usuario: row.username }));
+    return rows.map((row) => ({ id: row.id, nome: row.name, usuario: row.username, emoji: row.statusEmoji }));
   }
 
-  /** Grava o Perfil do próprio membro; o campo vazio apaga o opcional. */
-  async update(personId: string, data: UpdateProfileDto): Promise<Profile> {
+  /** Grava o Perfil do próprio membro; o campo vazio apaga o opcional. Sem mudança, devolve o mesmo `before`. */
+  async update(personId: string, data: UpdateProfileDto, before: Profile): Promise<Profile> {
+    const next = {
+      nome: data.nome,
+      cargo: data.cargo || null,
+      telefone: data.telefone || null,
+      emoji: data.emoji || null,
+      status: data.status || null,
+    };
+    if (Object.entries(next).every(([field, value]) => before[field as keyof typeof next] === value)) return before;
     await this.people.update(personId, {
-      name: data.nome,
-      jobTitle: data.cargo || null,
-      phone: data.telefone || null,
-      statusEmoji: data.emoji || null,
-      statusText: data.status || null,
+      name: next.nome,
+      jobTitle: next.cargo,
+      phone: next.telefone,
+      statusEmoji: next.emoji,
+      statusText: next.status,
       updatedAt: new Date(),
     });
     return this.profile(personId);

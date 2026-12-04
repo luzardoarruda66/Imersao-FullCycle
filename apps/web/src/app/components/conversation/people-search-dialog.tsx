@@ -13,7 +13,9 @@ import { EmptyState } from "@/app/components/ui/empty-state";
 import { Input } from "@/app/components/ui/field";
 import { Skeleton } from "@/app/components/ui/skeleton";
 import { Spinner } from "@/app/components/ui/spinner";
+import { StatusEmoji } from "@/app/components/ui/status-emoji";
 import { cn } from "@/app/utils/cn";
+import { useMember } from "@/lib/live-profiles";
 import { profilePath, type PersonSummary } from "@/lib/people";
 
 const IDLE: OpenDirectState = { status: "idle" };
@@ -27,6 +29,22 @@ async function fetchPeople(url: string, signal: AbortSignal): Promise<PersonSumm
   if (!response.ok) throw new Error("A busca falhou.");
   const body = (await response.json()) as { pessoas: PersonSummary[] };
   return body.pessoas;
+}
+
+function PersonName({ person }: { person: PersonSummary }) {
+  const { nome, emoji } = useMember(person.id, person.nome, person.emoji);
+  return (
+    <>
+      <Avatar name={nome} />
+      <span className="flex min-w-0 flex-col">
+        <span className="flex min-w-0 items-center gap-1 text-body font-bold text-fg">
+          <span className="truncate">{nome}</span>
+          <StatusEmoji emoji={emoji} />
+        </span>
+        <span className="truncate text-small text-fg-muted">@{person.usuario}</span>
+      </span>
+    </>
+  );
 }
 
 function SearchSkeleton() {
@@ -173,11 +191,7 @@ function SearchBody() {
                   onKeyDown={(event) => onRowKeyDown(event, index)}
                   className="flex min-w-0 flex-1 items-center gap-3 rounded-item px-2 py-2 text-left transition-colors duration-100 hover:bg-surface-subtle focus-visible:bg-surface-subtle disabled:pointer-events-none disabled:opacity-50"
                 >
-                  <Avatar name={person.nome} />
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate text-body font-bold text-fg">{person.nome}</span>
-                    <span className="truncate text-small text-fg-muted">@{person.usuario}</span>
-                  </span>
+                  <PersonName person={person} />
                   {isChoosing && <Spinner className="ml-auto text-fg-muted" />}
                 </button>
                 <Link

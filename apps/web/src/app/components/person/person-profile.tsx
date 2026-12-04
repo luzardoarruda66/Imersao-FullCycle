@@ -1,5 +1,8 @@
-import type { PersonProfile as Profile } from "@/lib/people";
+"use client";
+
 import { Avatar } from "@/app/components/ui/avatar";
+import { useLiveProfile } from "@/lib/live-profiles";
+import type { PersonProfile as Profile } from "@/lib/people";
 import { cn } from "@/app/utils/cn";
 import { OpenDirectButton } from "./open-direct-button";
 import { ProfileHeader } from "./profile-header";
@@ -22,7 +25,8 @@ function Field({ label, value }: { label: string; value: string | null }) {
  * Sem e-mail, sem presença e sem edição aqui (a do próprio Perfil abre pelo menu do usuário). O botão de
  * conversa direta só aparece no Perfil de outra pessoa: a conversa direta consigo mesmo é recusada (F1-02).
  */
-export function PersonProfile({ person, isSelf }: { person: Profile; isSelf: boolean }) {
+export function PersonProfile({ person: read, isSelf }: { person: Profile; isSelf: boolean }) {
+  const person = useLiveProfile(read.id) ?? read;
   return (
     <>
       <ProfileHeader />

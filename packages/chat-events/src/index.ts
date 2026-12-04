@@ -17,7 +17,13 @@ export type ReadCounts = z.infer<typeof readCountsSchema>;
 export const typingMessageSchema = z.object({ conversa_id: z.string().min(1) });
 export type TypingMessage = z.infer<typeof typingMessageSchema>;
 
-const memberRefSchema = z.object({ id: z.string().min(1), nome: z.string(), usuario: z.string().min(1) });
+const memberRefSchema = z.object({
+  id: z.string().min(1),
+  nome: z.string(),
+  usuario: z.string().min(1),
+  /** O emoji de status. Opcional: uma mensagem guardada antes dele é reposta sem erro. */
+  emoji: z.string().nullable().optional(),
+});
 
 /** A mensagem que outra cita: o autor e um trecho do texto atual; apagada, sem texto (F1-05). */
 export const quoteSchema = z.object({
@@ -67,6 +73,16 @@ export const eventDataSchemas = {
   digitando: z.object({ conversa_id: z.string().min(1), pessoa: z.object({ id: z.string().min(1), usuario: z.string().min(1) }) }),
   /** A pessoa passou a ver uma conversa (canal novo, conversa direta aberta ou convite recebido): a lista muda. */
   conversa_visivel: z.object({ conversa_id: z.string().min(1) }),
+  /** Alguém mudou o próprio Perfil: o Perfil inteiro, como fica. Vai para todos os membros. */
+  perfil_atualizado: z.object({
+    id: z.string().min(1),
+    nome: z.string(),
+    usuario: z.string().min(1),
+    cargo: z.string().nullable(),
+    telefone: z.string().nullable(),
+    emoji: z.string().nullable(),
+    status: z.string().nullable(),
+  }),
 } as const;
 
 export type EventType = keyof typeof eventDataSchemas;
@@ -87,6 +103,7 @@ export const chatEventSchema = z.discriminatedUnion('tipo', [
   z.object({ ...envelopeBase, tipo: z.literal('conversa_visivel'), dados: eventDataSchemas.conversa_visivel }),
   z.object({ ...envelopeBase, tipo: z.literal('contagem_atualizada'), dados: eventDataSchemas.contagem_atualizada }),
   z.object({ ...envelopeBase, tipo: z.literal('digitando'), dados: eventDataSchemas.digitando }),
+  z.object({ ...envelopeBase, tipo: z.literal('perfil_atualizado'), dados: eventDataSchemas.perfil_atualizado }),
 ]);
 export type ChatEvent = z.infer<typeof chatEventSchema>;
 
@@ -99,6 +116,7 @@ export const chatEventDraftSchema = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('conversa_visivel'), dados: eventDataSchemas.conversa_visivel }),
   z.object({ tipo: z.literal('contagem_atualizada'), dados: eventDataSchemas.contagem_atualizada }),
   z.object({ tipo: z.literal('digitando'), dados: eventDataSchemas.digitando }),
+  z.object({ tipo: z.literal('perfil_atualizado'), dados: eventDataSchemas.perfil_atualizado }),
 ]);
 export type ChatEventDraft = z.infer<typeof chatEventDraftSchema>;
 

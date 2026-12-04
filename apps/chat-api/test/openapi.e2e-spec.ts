@@ -18,7 +18,6 @@ describe('Snapshot OpenAPI', () => {
       '/v1/sessoes',
       '/v1/sessoes/atual',
       '/v1/eu',
-      '/v1/eu/perfil',
       '/v1/eu/senha',
       '/v1/pessoas',
       '/v1/pessoas/{id}',
@@ -32,6 +31,7 @@ describe('Snapshot OpenAPI', () => {
       '/v1/conversas/{id}/leitura',
       '/v1/conversas/{id}/mensagens/{mensagemId}',
       '/v1/membros',
+      '/v1/eu/perfil',
     ]);
   });
 });

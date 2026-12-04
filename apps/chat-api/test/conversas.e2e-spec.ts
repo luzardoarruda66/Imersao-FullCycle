@@ -79,7 +79,7 @@ describe('Conversas (e2e HTTP)', () => {
       expect(res.status).toBe(200);
       expect(res.body.canais_publicos.map((c: { nome: string }) => c.nome)).toEqual(['Alfa', 'zeta']);
       expect(res.body.canais_privados.map((c: { nome: string }) => c.nome)).toEqual(['Acervo', 'beta']);
-      expect(res.body.diretas).toEqual([{ id: direta.body.id, tipo: 'direta', nome: 'Bia', nao_lidas: 0, mencoes: 0 }]);
+      expect(res.body.diretas).toEqual([{ id: direta.body.id, tipo: 'direta', nome: 'Bia', pessoa_id: bia.id, emoji: null, nao_lidas: 0, mencoes: 0 }]);
     });
 
     it('mostra o canal público de outro membro, mas não o privado nem a direta alheios', async () => {
@@ -128,7 +128,7 @@ describe('Conversas (e2e HTTP)', () => {
         participantes: [{ id: ana.id, nome: 'Ana' }],
       });
       const direta = (await as(t, ana.sid).post('/v1/conversas/diretas', { membro_id: bia.id })).body.id;
-      expect((await as(t, bia.sid).get(`/v1/conversas/${direta}`)).body).toEqual({ id: direta, tipo: 'direta', nome: 'Ana' });
+      expect((await as(t, bia.sid).get(`/v1/conversas/${direta}`)).body).toEqual({ id: direta, tipo: 'direta', nome: 'Ana', pessoa_id: ana.id, emoji: null });
     });
   });
 
@@ -136,7 +136,7 @@ describe('Conversas (e2e HTTP)', () => {
     it('abrir duas vezes devolve a mesma conversa, de qualquer lado', async () => {
       const first = await as(t, ana.sid).post('/v1/conversas/diretas', { membro_id: bia.id });
       expect(first.status).toBe(200);
-      expect(first.body).toEqual({ id: expect.any(String), tipo: 'direta', nome: 'Bia' });
+      expect(first.body).toEqual({ id: expect.any(String), tipo: 'direta', nome: 'Bia', pessoa_id: bia.id, emoji: null });
       const again = await as(t, ana.sid).post('/v1/conversas/diretas', { membro_id: bia.id });
       const other = await as(t, bia.sid).post('/v1/conversas/diretas', { membro_id: ana.id });
       expect(again.body.id).toBe(first.body.id);

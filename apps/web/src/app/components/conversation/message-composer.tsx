@@ -9,6 +9,8 @@ import { sendMessageAction, type SendMessageState } from "@/app/actions/conversa
 import { MentionList, mentionOptionId } from "@/app/components/conversation/mention-list";
 import { IconButton } from "@/app/components/ui/icon-button";
 import { cn } from "@/app/utils/cn";
+import { StatusEmoji } from "@/app/components/ui/status-emoji";
+import { useMember } from "@/lib/live-profiles";
 import { excerptOf, SEND_FAILED } from "@/lib/messages";
 import { activeMention, insertMention, matchesTerm } from "@/lib/mentions";
 import type { PersonSummary } from "@/lib/people";
@@ -21,6 +23,16 @@ async function fetchMentionable(url: string, signal: AbortSignal): Promise<Perso
   const response = await fetch(url, { signal });
   if (!response.ok) throw new Error("A busca falhou.");
   return ((await response.json()) as { pessoas: PersonSummary[] }).pessoas;
+}
+
+function QuotingLabel({ author }: { author: ChatMessage["autor"] }) {
+  const { nome, emoji } = useMember(author.id, author.nome, author.emoji);
+  return (
+    <span className="flex shrink-0 items-center gap-1 font-bold text-fg">
+      Citando {nome}
+      <StatusEmoji emoji={emoji} />
+    </span>
+  );
 }
 
 /**
@@ -160,7 +172,7 @@ export function MessageComposer({
           >
             <CornerUpLeft size={16} aria-hidden className="shrink-0 text-fg-muted" />
             <p className="flex min-w-0 flex-1 items-baseline gap-2 text-small">
-              <span className="shrink-0 font-bold text-fg">Citando {quote.autor.nome}</span>
+              <QuotingLabel author={quote.autor} />
               <span className="truncate text-fg-muted">{excerptOf(quote.texto)}</span>
             </p>
             <IconButton icon={X} label="Cancelar citação" onClick={onCancelQuote} />

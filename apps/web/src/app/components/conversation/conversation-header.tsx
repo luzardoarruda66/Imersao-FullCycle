@@ -5,7 +5,9 @@ import { useState } from "react";
 import { InviteDialog } from "@/app/components/conversation/invite-dialog";
 import { ParticipantsDialog } from "@/app/components/conversation/participants-dialog";
 import { Avatar } from "@/app/components/ui/avatar";
+import { StatusEmoji } from "@/app/components/ui/status-emoji";
 import type { ConversationDetail, MemberOption } from "@/lib/conversations";
+import { useMember } from "@/lib/live-profiles";
 
 /** Cabeçalho da conversa (component `ConversationHeader`): o nome, e no canal privado o botão dos participantes. */
 export function ConversationHeader({
@@ -22,18 +24,20 @@ export function ConversationHeader({
   const [inviteOpen, setInviteOpen] = useState(false);
   const participants = conversation.participantes ?? [];
   const isPrivate = conversation.tipo === "canal_privado";
+  const { nome, emoji } = useMember(conversation.pessoa_id, conversation.nome, conversation.emoji);
 
   return (
     <header className="flex h-header shrink-0 items-center gap-3 border-b border-border-subtle px-4">
       <h1 className="flex min-w-0 items-center gap-2 text-title font-black text-fg">
         {conversation.tipo === "direta" ? (
-          <Avatar name={conversation.nome} size="sm" />
+          <Avatar name={nome} size="sm" />
         ) : conversation.tipo === "canal_privado" ? (
           <Lock size={18} aria-label="Canal privado" />
         ) : (
           <Hash size={18} aria-label="Canal" />
         )}
-        <span className="truncate">{conversation.nome}</span>
+        <span className="truncate">{nome}</span>
+        <StatusEmoji emoji={emoji} />
       </h1>
       <div className="flex-1" />
       {isPrivate && (

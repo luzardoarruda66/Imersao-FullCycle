@@ -6,6 +6,9 @@ export interface ConversationSummary {
   tipo: ConversationType;
   /** O nome do canal; na conversa direta, o nome da outra pessoa. */
   nome: string;
+  /** Só na conversa direta: a outra pessoa. */
+  pessoa_id?: string;
+  emoji?: string | null;
 }
 
 /** Um item da lista da lateral: a conversa com as contagens da pessoa. */

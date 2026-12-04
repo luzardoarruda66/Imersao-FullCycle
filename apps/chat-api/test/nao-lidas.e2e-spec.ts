@@ -153,7 +153,7 @@ describe('Não lidas e menções (e2e)', () => {
     it('a mensagem traz o @usuário do autor', async () => {
       const id = await channel(ana, 'geral', 'publico');
       const res = await send(bia, id);
-      expect(res.body.autor).toEqual({ id: bia.id, nome: 'Bia', usuario: 'bia' });
+      expect(res.body.autor).toEqual({ id: bia.id, nome: 'Bia', usuario: 'bia', emoji: null });
     });
   });
 });

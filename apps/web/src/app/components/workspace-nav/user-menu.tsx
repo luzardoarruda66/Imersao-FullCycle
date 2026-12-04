@@ -8,6 +8,7 @@ import { signOutAction } from "@/app/actions/session";
 import { ChangePasswordDialog } from "@/app/components/auth/change-password-dialog";
 import { EditProfileDialog } from "@/app/components/profile/edit-profile-dialog";
 import { Avatar } from "@/app/components/ui/avatar";
+import { StatusEmoji } from "@/app/components/ui/status-emoji";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,10 +17,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/app/components/ui/dropdown-menu";
+import { useLiveProfile } from "@/lib/live-profiles";
 import { profilePath, type PersonProfile } from "@/lib/people";
 
 /** Menu do usuário, aberto pelo avatar (component set `UserMenu`): o nome, o Perfil e a edição dele, a senha e sair. */
-export function UserMenu({ profile }: { profile: PersonProfile }) {
+export function UserMenu({ profile: read }: { profile: PersonProfile }) {
+  // O que outra aba salvou vale aqui também: no avatar do trilho, no menu e no que o diálogo abre preenchido.
+  const profile = useLiveProfile(read.id) ?? read;
   const name = profile.nome;
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -38,6 +42,7 @@ export function UserMenu({ profile }: { profile: PersonProfile }) {
           <DropdownMenuLabel className="flex items-center gap-3 py-1">
             <Avatar name={name} />
             <span className="text-body font-black text-fg">{name}</span>
+            <StatusEmoji emoji={profile.emoji} />
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem asChild>

@@ -14,6 +14,7 @@ export interface PersonSummary {
   id: string;
   nome: string;
   usuario: string;
+  emoji?: string | null;
 }
 
 /** O endereço do Perfil de uma pessoa: pelo id, para o link não quebrar se a operação trocar o @usuário. */

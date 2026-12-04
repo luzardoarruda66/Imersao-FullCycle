@@ -155,6 +155,8 @@ test.describe("Menção, citação e edição", () => {
   });
 
   test("o fluxo todo só pelo teclado, sem violação do axe", async ({ browser }) => {
+    // O fluxo mais longo, com uma análise do axe a cada estado: no executor frio passa dos 30 s.
+    test.slow();
     const name = unique("teclas");
     const [ana, bia] = await Promise.all([openSession(browser, account("tempo-a")), openSession(browser, account("tempo-b"))]);
     await ana.context().grantPermissions(["clipboard-read", "clipboard-write"]);

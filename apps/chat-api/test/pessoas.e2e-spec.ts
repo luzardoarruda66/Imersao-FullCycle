@@ -102,9 +102,9 @@ describe('Pessoas e perfis (e2e HTTP)', () => {
       expect(await names('joao.s')).toEqual(['João Silva']);
     });
 
-    it('devolve id, nome e @usuário, e mais nada', async () => {
+    it('devolve id, nome, @usuário e emoji, e mais nada', async () => {
       const [maria] = await search('maria');
-      expect(maria).toEqual({ id: expect.any(String), nome: 'Maria Souza', usuario: 'maria' });
+      expect(maria).toEqual({ id: expect.any(String), nome: 'Maria Souza', usuario: 'maria', emoji: null });
     });
 
     it('trata `@maria` e `maria` do mesmo jeito', async () => {

@@ -10,10 +10,12 @@ import { MessageText } from "@/app/components/conversation/message-text";
 import { Avatar } from "@/app/components/ui/avatar";
 import { Button } from "@/app/components/ui/button";
 import { Spinner } from "@/app/components/ui/spinner";
+import { StatusEmoji } from "@/app/components/ui/status-emoji";
 import { cn } from "@/app/utils/cn";
 import { useMounted } from "@/app/utils/use-mounted";
 import { useNow } from "@/app/utils/use-now";
 import { copyText } from "@/lib/clipboard";
+import { useMember } from "@/lib/live-profiles";
 import { canEdit, formatTime, groupByDay } from "@/lib/messages";
 
 /** A folga, em pixels, em que a rolagem ainda conta como "no fim". */
@@ -65,6 +67,7 @@ export interface EditingState {
 function QuoteLink({ quote, onGoTo }: { quote: NonNullable<ChatMessage["citacao"]>; onGoTo?: (id: string) => void }) {
   const style = "flex min-w-0 items-center gap-1 pb-0.5 text-small text-fg-muted";
   const icon = <CornerUpLeft size={12} aria-hidden className="shrink-0" />;
+  const author = useMember(quote.autor.id, quote.autor.nome, quote.autor.emoji);
   if (quote.apagada) {
     return (
       <p className={style}>
@@ -81,10 +84,11 @@ function QuoteLink({ quote, onGoTo }: { quote: NonNullable<ChatMessage["citacao"
     >
       {icon}
       {/* O nome do botão é a frase inteira (o autor visível sai do nome para não repetir), e o trecho continua sendo lido. */}
-      <span className="sr-only">{`Ir para a mensagem de ${quote.autor.nome}. `}</span>
+      <span className="sr-only">{`Ir para a mensagem de ${author.nome}. `}</span>
       <span aria-hidden className="shrink-0 font-bold">
-        {quote.autor.nome}
+        {author.nome}
       </span>
+      <StatusEmoji emoji={author.emoji} />
       <span className="truncate">{quote.trecho}</span>
     </button>
   );
@@ -114,6 +118,7 @@ function MessageItem({
   const now = useNow();
   const canEditNow = now !== null && canEdit(message, currentMemberId, now);
   const mentionsMe = message.mencoes.some((mention) => mention.id === currentMemberId);
+  const author = useMember(message.autor.id, message.autor.nome, message.autor.emoji);
   return (
     <li
       id={`mensagem-${message.id}`}
@@ -123,10 +128,11 @@ function MessageItem({
         mentionsMe ? "border-l-4 border-highlight-border bg-highlight-bg" : "hover:bg-surface-subtle focus-within:bg-surface-subtle",
       )}
     >
-      <Avatar name={message.autor.nome} />
+      <Avatar name={author.nome} />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-baseline gap-2">
-          <span className="text-body font-black text-fg">{message.autor.nome}</span>
+          <span className="text-body font-black text-fg">{author.nome}</span>
+          <StatusEmoji emoji={author.emoji} />
           {/* A hora vem do fuso do navegador: só depois da hidratação, para não divergir do HTML do servidor. */}
           <time dateTime={message.criada_em} className="text-caption text-fg-muted">
             {mounted ? formatTime(new Date(message.criada_em)) : ""}

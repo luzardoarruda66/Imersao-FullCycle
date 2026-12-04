@@ -130,6 +130,16 @@ describe('chat-events', () => {
     expect(typingMessageSchema.safeParse({ conversa_id: 1 }).success).toBe(false);
   });
 
+  it('valida o Perfil atualizado, que entra na reposição, e a mensagem de antes do emoji', () => {
+    const dados = { id: 'p1', nome: 'Ana', usuario: 'ana', cargo: null, telefone: null, emoji: '🌴', status: null };
+    expect(chatEventDraftSchema.safeParse({ tipo: 'perfil_atualizado', dados }).success).toBe(true);
+    expect(chatEventDraftSchema.safeParse({ tipo: 'perfil_atualizado', dados: { id: 'p1' } }).success).toBe(false);
+    expect(isLiveOnly('perfil_atualizado')).toBe(false);
+    const message = { id: 'm1', conversa_id: 'c1', autor: { id: 'p1', nome: 'Ana', usuario: 'ana' }, texto: 'oi', criada_em: '2026-11-24T00:00:00.000Z' };
+    expect(chatMessageSchema.parse(message).autor.emoji).toBeUndefined();
+    expect(chatMessageSchema.parse({ ...message, autor: { ...message.autor, emoji: '🌴' } }).autor.emoji).toBe('🌴');
+  });
+
   it('valida as contagens', () => {
     expect(readCountsSchema.parse({ nao_lidas: 2, mencoes: 0 })).toEqual({ nao_lidas: 2, mencoes: 0 });
     expect(readCountsSchema.safeParse({ nao_lidas: 2.5, mencoes: 0 }).success).toBe(false);

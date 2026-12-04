@@ -42,9 +42,10 @@ export class MessagesService {
     const conversation = await this.access.requireAccess(conversationId, personId);
     if (before !== undefined) await this.requireMessageOf(this.dataSource.manager, conversation.id, before, 'antes');
     const rows = await this.dataSource.query<MessageRow[]>(
-      `SELECT m.id, m.text, m.created_at, m.edited_at, m.deleted_at, p.id AS author_id, p.name AS author_name, p.username AS author_username,
+      `SELECT m.id, m.text, m.created_at, m.edited_at, m.deleted_at, p.id AS author_id, p.name AS author_name, p.username AS author_username, p.status_emoji AS author_emoji,
               q.id AS quote_id, q.text AS quote_text, q.deleted_at AS quote_deleted_at,
-              qa.id AS quote_author_id, qa.name AS quote_author_name, qa.username AS quote_author_username
+              qa.id AS quote_author_id, qa.name AS quote_author_name, qa.username AS quote_author_username,
+              qa.status_emoji AS quote_author_emoji
          FROM messages m JOIN people p ON p.id = m.author_id
          LEFT JOIN messages q ON q.id = m.quoted_message_id
          LEFT JOIN people qa ON qa.id = q.author_id
@@ -82,8 +83,8 @@ export class MessagesService {
     const stored = await this.dataSource.transaction(async (manager) => {
       // A citada é lida e travada para compartilhar na transação: uma exclusão que chegue agora espera a mensagem entrar.
       const quote = quoteId === undefined ? null : await this.requireQuotable(manager, conversation.id, quoteId);
-      const [author] = await manager.query<{ name: string; username: string }[]>(
-        `SELECT name, username FROM people WHERE id = $1`,
+      const [author] = await manager.query<{ name: string; username: string; status_emoji: string | null }[]>(
+        `SELECT name, username, status_emoji FROM people WHERE id = $1`,
         [authorId],
       );
       // O conflito no identificador de envio é tolerado: um envio igual em paralelo espera o primeiro confirmar e
@@ -126,6 +127,7 @@ export class MessagesService {
         author_id: authorId,
         author_name: author!.name,
         author_username: author!.username,
+        author_emoji: author!.status_emoji,
         ...quoteColumns(quote),
       }, mentioned);
       return { message, counts };
@@ -309,9 +311,10 @@ export class MessagesService {
   /** Uma mensagem no formato da API, com as menções e a citação. */
   private async messageById(conversationId: string, messageId: string): Promise<ChatMessage> {
     const [row] = await this.dataSource.query<MessageRow[]>(
-      `SELECT m.id, m.text, m.created_at, m.edited_at, m.deleted_at, p.id AS author_id, p.name AS author_name, p.username AS author_username,
+      `SELECT m.id, m.text, m.created_at, m.edited_at, m.deleted_at, p.id AS author_id, p.name AS author_name, p.username AS author_username, p.status_emoji AS author_emoji,
               q.id AS quote_id, q.text AS quote_text, q.deleted_at AS quote_deleted_at,
-              qa.id AS quote_author_id, qa.name AS quote_author_name, qa.username AS quote_author_username
+              qa.id AS quote_author_id, qa.name AS quote_author_name, qa.username AS quote_author_username,
+              qa.status_emoji AS quote_author_emoji
          FROM messages m JOIN people p ON p.id = m.author_id
          LEFT JOIN messages q ON q.id = m.quoted_message_id
          LEFT JOIN people qa ON qa.id = q.author_id
@@ -377,7 +380,8 @@ export class MessagesService {
   /** A mensagem citada: da mesma conversa e ainda não apagada. Qualquer outra coisa é `dados_invalidos`, sem dizer qual. */
   private async requireQuotable(manager: EntityManager, conversationId: string, quoteId: string): Promise<QuoteSource> {
     const [row] = await manager.query<QuoteSource[]>(
-      `SELECT q.id, q.text, q.deleted_at, a.id AS author_id, a.name AS author_name, a.username AS author_username
+      `SELECT q.id, q.text, q.deleted_at, a.id AS author_id, a.name AS author_name, a.username AS author_username,
+              a.status_emoji AS author_emoji
          FROM messages q JOIN people a ON a.id = q.author_id
         WHERE q.id = $1 AND q.conversation_id = $2
           FOR SHARE OF q`,
@@ -405,12 +409,14 @@ interface MessageRow {
   author_id: string;
   author_name: string;
   author_username: string;
+  author_emoji: string | null;
   quote_id?: string | null;
   quote_text?: string | null;
   quote_deleted_at?: Date | null;
   quote_author_id?: string | null;
   quote_author_name?: string | null;
   quote_author_username?: string | null;
+  quote_author_emoji?: string | null;
 }
 
 /** A mensagem citada como o banco a devolve ao conferir o envio. */
@@ -421,6 +427,7 @@ interface QuoteSource {
   author_id: string;
   author_name: string;
   author_username: string;
+  author_emoji: string | null;
 }
 
 /** Os campos da citação no formato das linhas de mensagem. */
@@ -433,6 +440,7 @@ const quoteColumns = (quote: QuoteSource | null): Partial<MessageRow> =>
         quote_author_id: quote.author_id,
         quote_author_name: quote.author_name,
         quote_author_username: quote.author_username,
+        quote_author_emoji: quote.author_emoji,
       }
     : {};
 
@@ -447,7 +455,7 @@ function toQuote(row: MessageRow): ChatMessage['citacao'] {
   const deleted = row.quote_deleted_at !== null && row.quote_deleted_at !== undefined;
   return {
     id: row.quote_id,
-    autor: { id: row.quote_author_id!, nome: row.quote_author_name!, usuario: row.quote_author_username! },
+    autor: { id: row.quote_author_id!, nome: row.quote_author_name!, usuario: row.quote_author_username!, emoji: row.quote_author_emoji ?? null },
     // O texto de uma mensagem apagada nunca sai pela citação.
     trecho: deleted ? '' : excerptOf(row.quote_text ?? ''),
     apagada: deleted,
@@ -467,7 +475,7 @@ function toChatMessage(conversationId: string, row: MessageRow, mencoes: Mention
   return {
     id: row.id,
     conversa_id: conversationId,
-    autor: { id: row.author_id, nome: row.author_name, usuario: row.author_username },
+    autor: { id: row.author_id, nome: row.author_name, usuario: row.author_username, emoji: row.author_emoji },
     // A mensagem apagada não leva texto, menções nem citação: o que ela dizia nunca sai pela API.
     texto: deleted ? '' : row.text,
     criada_em: row.created_at.toISOString(),

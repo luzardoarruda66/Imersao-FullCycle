@@ -43,7 +43,7 @@ describe('Citação (e2e)', () => {
     const biaConn = await listen(bia);
     const res = await send(bia, geral, 'Vi sim, já abri uma correção.', original.id);
     expect(res.status).toBe(201);
-    const quote = { id: original.id, autor: { id: ana.id, nome: 'Ana', usuario: 'ana' }, trecho: 'Alguém viu o aviso de acessibilidade?', apagada: false };
+    const quote = { id: original.id, autor: { id: ana.id, nome: 'Ana', usuario: 'ana', emoji: null }, trecho: 'Alguém viu o aviso de acessibilidade?', apagada: false };
     expect(res.body.citacao).toEqual(quote);
     expect(chatMessageSchema.parse(res.body)).toEqual(res.body);
     expect((await history()).at(-1)!.citacao).toEqual(quote);
@@ -76,7 +76,7 @@ describe('Citação (e2e)', () => {
     await t.dataSource.getRepository(MessageEntity).update(original.id, { text: '', deletedAt: new Date() });
     expect((await history()).at(-1)!.citacao).toEqual({
       id: original.id,
-      autor: { id: ana.id, nome: 'Ana', usuario: 'ana' },
+      autor: { id: ana.id, nome: 'Ana', usuario: 'ana', emoji: null },
       trecho: '',
       apagada: true,
     });

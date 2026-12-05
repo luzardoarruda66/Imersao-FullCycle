@@ -49,12 +49,10 @@ export function RailNav() {
     const client = getRealtimeClient();
     const apply = (event: { dados: { nao_lidas: UnreadNotifications } }) =>
       void mutate(UNREAD_NOTIFICATIONS_URL, event.dados.nao_lidas, { revalidate: false });
-    const offCreated = client.subscribe("notificacao_criada", apply);
-    const offRead = client.subscribe("notificacoes_lidas", apply);
-    return () => {
-      offCreated();
-      offRead();
-    };
+    const offs = (["notificacao_criada", "notificacao_atualizada", "notificacao_removida", "notificacoes_lidas"] as const).map((type) =>
+      client.subscribe(type, apply),
+    );
+    return () => offs.forEach((off) => off());
   }, [mutate]);
   return (
     <ul className="flex w-full flex-col gap-2 pt-4">

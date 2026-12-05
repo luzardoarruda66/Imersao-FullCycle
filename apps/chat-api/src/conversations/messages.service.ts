@@ -147,7 +147,7 @@ export class MessagesService {
 
     // A publicação nunca derruba o envio: o dado já está gravado.
     await this.events.messageCreated(conversation, message, [...new Set([...everyone, authorId])], (personId) => counts.get(personId) ?? { nao_lidas: 0, mencoes: 0 });
-    await this.notifications.publishCreated(notificationIds);
+    await this.notifications.publishItems('notificacao_criada', notificationIds);
     return message;
   }
 
@@ -176,8 +176,9 @@ export class MessagesService {
     if (!UUID.test(messageId)) throw messageNotFound();
     const everyone = await this.access.participantIds(conversation);
 
-    // `null` quando o texto é igual ao gravado (nada muda); senão, as contagens novas de quem teve o contador alterado.
-    const countsChanged = await this.dataSource.transaction(async (manager) => {
+    // `null` quando o texto é igual ao gravado (nada muda); senão, as contagens novas de quem teve o contador alterado e
+    // o que mudou nas notificações.
+    const changes = await this.dataSource.transaction(async (manager) => {
       const [row] = await manager.query<{ text: string; created_at: Date; author_id: string; deleted_at: Date | null }[]>(
         `SELECT text, created_at, author_id, deleted_at FROM messages WHERE id = $1 AND conversation_id = $2 FOR UPDATE`,
         [messageId, conversation.id],
@@ -195,17 +196,24 @@ export class MessagesService {
       const added = mentioned.filter((id) => !stored.includes(id)).sort();
       const removed = stored.filter((id) => !mentioned.includes(id)).sort();
 
-      await manager.update(MessageEntity, messageId, { text, editedAt: new Date(this.clock.now()) });
+      const editedAt = new Date(this.clock.now());
+      await manager.update(MessageEntity, messageId, { text, editedAt });
       if (added.length > 0) await manager.insert(MentionEntity, added.map((id) => ({ messageId, personId: id })));
       if (removed.length > 0) await manager.query(`DELETE FROM mentions WHERE message_id = $1 AND person_id = ANY($2::uuid[])`, [messageId, removed]);
 
-      return this.adjustMentionCounts(manager, conversation.id, messageId, added, removed);
+      const counts = await this.adjustMentionCounts(manager, conversation.id, messageId, added, removed);
+      const direct = conversation.type === 'direta';
+      const notifications = await this.notifications.applyEdit(manager, { messageId, conversationId: conversation.id, direct, added, removed, editedAt });
+      return { counts, notifications };
     });
 
     const message = await this.messageById(conversation.id, messageId);
-    if (countsChanged === null) return message;
+    if (changes === null) return message;
     await this.events.messageEdited(conversation, message, everyone);
-    await Promise.all([...countsChanged].map(([id, counts]) => this.events.readCountsChanged(id, conversation.id, counts)));
+    await Promise.all([...changes.counts].map(([id, counts]) => this.events.readCountsChanged(id, conversation.id, counts)));
+    await this.notifications.publishRemoved(changes.notifications.removed);
+    await this.notifications.publishItems('notificacao_atualizada', changes.notifications.updated);
+    await this.notifications.publishItems('notificacao_criada', changes.notifications.created);
     return message;
   }
 
@@ -221,8 +229,9 @@ export class MessagesService {
     if (!UUID.test(messageId)) throw messageNotFound();
     const everyone = await this.access.participantIds(conversation);
 
-    // `null` quando a mensagem já estava apagada (nada muda); senão, as contagens novas de quem teve contador alterado.
-    const countsChanged = await this.dataSource.transaction(async (manager) => {
+    // `null` quando a mensagem já estava apagada (nada muda); senão, as contagens novas de quem teve contador alterado e
+    // as notificações que saíram.
+    const changes = await this.dataSource.transaction(async (manager) => {
       const [row] = await manager.query<{ created_at: Date; author_id: string; deleted_at: Date | null }[]>(
         `SELECT created_at, author_id, deleted_at FROM messages WHERE id = $1 AND conversation_id = $2 FOR UPDATE`,
         [messageId, conversation.id],
@@ -237,13 +246,15 @@ export class MessagesService {
       const mentioned = (await manager.query<{ person_id: string }[]>(`SELECT person_id FROM mentions WHERE message_id = $1`, [messageId])).map((r) => r.person_id);
       await manager.update(MessageEntity, messageId, { text: '', deletedAt: new Date(this.clock.now()) });
       await manager.query(`DELETE FROM mentions WHERE message_id = $1`, [messageId]);
-      return this.discountCounts(manager, conversation.id, messageId, personId, mentioned);
+      const counts = await this.discountCounts(manager, conversation.id, messageId, personId, mentioned);
+      return { counts, removed: await this.notifications.removeForMessage(manager, messageId) };
     });
 
     const message = await this.messageById(conversation.id, messageId);
-    if (countsChanged === null) return message;
+    if (changes === null) return message;
     await this.events.messageDeleted(conversation, messageId, everyone);
-    await Promise.all([...countsChanged].map(([id, counts]) => this.events.readCountsChanged(id, conversation.id, counts)));
+    await Promise.all([...changes.counts].map(([id, counts]) => this.events.readCountsChanged(id, conversation.id, counts)));
+    await this.notifications.publishRemoved(changes.removed);
     return message;
   }
 

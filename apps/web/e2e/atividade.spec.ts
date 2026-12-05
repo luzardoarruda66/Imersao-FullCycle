@@ -68,6 +68,14 @@ test.describe("Atividade", () => {
     await expect(mine.filter({ hasText: "Não lida" })).toHaveCount(0);
     expect((await new AxeBuilder({ page: mentioned }).analyze()).violations).toEqual([]);
 
+    // Apagar a mensagem leva a notificação embora, sem recarregar.
+    const sent = author.getByRole("main").getByRole("listitem").filter({ hasText: `${stamp}c` });
+    await sent.hover();
+    await sent.getByRole("button", { name: "Mais ações" }).click();
+    await author.getByRole("menuitem", { name: "Apagar" }).click();
+    await author.getByRole("alertdialog").getByRole("button", { name: "Apagar" }).click();
+    await expect(mine).toHaveCount(2);
+
     await Promise.all([author, mentioned].map((page) => page.context().close()));
   });
 });

@@ -155,6 +155,16 @@ describe("ActivityPage", () => {
     await waitFor(() => expect(screen.getAllByRole("listitem")[0]).not.toHaveTextContent("Não lida"));
   });
 
+  it("a edição muda o trecho na lista e a remoção tira o item", async () => {
+    fetchMock.mockImplementation(async () => reply([notification("2"), notification("1")]));
+    open();
+    await screen.findByText("trecho 2");
+    emit("notificacao_atualizada", { notificacao: notification("2", { trecho: "corrigido" }), nao_lidas: unread });
+    expect(await screen.findByText("corrigido")).toBeInTheDocument();
+    emit("notificacao_removida", { notificacao_id: "1", nao_lidas: unread });
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(1));
+  });
+
   it("Marcar tudo como lido: desabilitado sem não lidas; com elas, vai até a mais recente; a falha avisa", async () => {
     fetchMock.mockImplementation(async () => reply([notification("9"), notification("8")]));
     const first = open();

@@ -25,6 +25,28 @@ export interface NewMessage {
   mentionedIds: Set<string>;
 }
 
+/** O que uma edição mudou na mensagem: quem passou a ser mencionado e quem deixou de ser. */
+export interface EditedMessage {
+  messageId: string;
+  conversationId: string;
+  direct: boolean;
+  added: string[];
+  removed: string[];
+  editedAt: Date;
+}
+
+export interface RemovedNotification {
+  id: string;
+  person_id: string;
+}
+
+/** As notificações que uma edição criou, mudou e removeu, para publicar depois do commit. */
+export interface NotificationChanges {
+  created: string[];
+  updated: string[];
+  removed: RemovedNotification[];
+}
+
 const TAB_FILTERS: Record<NotificationTab, string> = { todas: 'true', mencoes: 'n.is_mention', diretas: 'n.is_direct' };
 
 /** Uma notificação com o que o item mostra: o texto atual da mensagem, a conversa e o autor. */
@@ -65,24 +87,94 @@ export class NotificationsService {
   }
 
   /**
-   * `notificacao_criada` para o dono de cada uma, com o item e as não lidas dele. Só depois do commit (ADR 0025); uma
-   * falha aqui não derruba o envio: a notificação já está gravada e aparece na próxima leitura.
+   * A edição mexeu nas menções ou no texto. Menção que entra cria a notificação, ou marca "é menção" na que existe, só
+   * para quem ainda não leu a mensagem; menção que sai remove a notificação, ou só tira a marca na conversa direta. As
+   * demais da mensagem mudam de trecho. Grava pela transação da edição, depois das contagens, que já travaram o estado de
+   * leitura de quem entrou: uma leitura ao mesmo tempo espera e marca o que for criado aqui.
    */
-  async publishCreated(ids: string[]): Promise<void> {
-    if (ids.length === 0) return;
-    try {
-      const rows = await this.dataSource.query<NotificationRow[]>(`${SELECT_NOTIFICATIONS} WHERE n.id = ANY($1::uuid[])`, [ids]);
-      const unread = await this.unread(rows.map((row) => row.person_id));
-      const results = await Promise.allSettled(
-        rows.map((row) =>
-          this.publisher.publish(row.person_id, {
-            tipo: 'notificacao_criada',
-            dados: { notificacao: toNotification(row), nao_lidas: unread.get(row.person_id)! },
-          }),
+  async applyEdit(manager: EntityManager, { messageId, conversationId, direct, added, removed, editedAt }: EditedMessage): Promise<NotificationChanges> {
+    const dropped =
+      removed.length === 0 || direct
+        ? []
+        : returned<RemovedNotification>(
+            await manager.query<unknown>(
+              `DELETE FROM notifications WHERE message_id = $1 AND person_id = ANY($2::uuid[]) RETURNING id, person_id`,
+              [messageId, removed],
+            ),
+          );
+    if (direct && removed.length > 0) {
+      await manager.query(`UPDATE notifications SET is_mention = false WHERE message_id = $1 AND person_id = ANY($2::uuid[])`, [messageId, removed]);
+    }
+
+    const unseen = added.length === 0 ? [] : await this.notYetRead(manager, conversationId, messageId, added);
+    const created: string[] = [];
+    for (const personId of unseen) {
+      const id = uuidv7();
+      const marked = returned<{ id: string }>(
+        await manager.query<unknown>(
+          `INSERT INTO notifications (id, person_id, message_id, is_mention, is_direct, created_at)
+           VALUES ($1, $2, $3, true, $4, $5)
+           ON CONFLICT (person_id, message_id) DO UPDATE SET is_mention = true
+           RETURNING id`,
+          [id, personId, messageId, direct, editedAt],
         ),
       );
+      if (marked[0]!.id === id) created.push(id);
+    }
+
+    const rows = await manager.query<{ id: string }[]>(`SELECT id FROM notifications WHERE message_id = $1 AND id <> ALL($2::uuid[]) ORDER BY id`, [
+      messageId,
+      created,
+    ]);
+    return { created, updated: rows.map((row) => row.id), removed: dropped };
+  }
+
+  /** A mensagem foi apagada: as notificações dela saem, pela transação da exclusão. */
+  async removeForMessage(manager: EntityManager, messageId: string): Promise<RemovedNotification[]> {
+    return returned<RemovedNotification>(await manager.query<unknown>(`DELETE FROM notifications WHERE message_id = $1 RETURNING id, person_id`, [messageId]));
+  }
+
+  /** Das pessoas dadas, as cuja posição de leitura na conversa ainda não alcançou a mensagem. */
+  private async notYetRead(manager: EntityManager, conversationId: string, messageId: string, personIds: string[]): Promise<string[]> {
+    const read = await manager.query<{ person_id: string }[]>(
+      `SELECT rs.person_id FROM conversation_read_states rs
+         JOIN messages c ON c.id = rs.last_read_message_id
+         JOIN messages a ON a.id = $2
+        WHERE rs.conversation_id = $1 AND rs.person_id = ANY($3::uuid[]) AND (c.created_at, c.id) >= (a.created_at, a.id)`,
+      [conversationId, messageId, personIds],
+    );
+    const seen = new Set(read.map((row) => row.person_id));
+    return personIds.filter((id) => !seen.has(id));
+  }
+
+  /**
+   * `notificacao_criada` ou `notificacao_atualizada` para o dono de cada uma, com o item e as não lidas dele. Só depois
+   * do commit (ADR 0025); uma falha aqui não derruba quem gravou: a notificação aparece certa na próxima leitura.
+   */
+  async publishItems(type: 'notificacao_criada' | 'notificacao_atualizada', ids: string[]): Promise<void> {
+    if (ids.length === 0) return;
+    await this.publishEach(async () => {
+      const rows = await this.dataSource.query<NotificationRow[]>(`${SELECT_NOTIFICATIONS} WHERE n.id = ANY($1::uuid[])`, [ids]);
+      const unread = await this.unread(rows.map((row) => row.person_id));
+      return rows.map((row) => [row.person_id, { tipo: type, dados: { notificacao: toNotification(row), nao_lidas: unread.get(row.person_id)! } }]);
+    });
+  }
+
+  /** `notificacao_removida` para o dono de cada uma, com as não lidas que sobraram. Também só depois do commit. */
+  async publishRemoved(removed: RemovedNotification[]): Promise<void> {
+    if (removed.length === 0) return;
+    await this.publishEach(async () => {
+      const unread = await this.unread(removed.map((row) => row.person_id));
+      return removed.map((row) => [row.person_id, { tipo: 'notificacao_removida', dados: { notificacao_id: row.id, nao_lidas: unread.get(row.person_id)! } }]);
+    });
+  }
+
+  private async publishEach(build: () => Promise<[string, ChatEventDraft][]>): Promise<void> {
+    try {
+      const events = await build();
+      const results = await Promise.allSettled(events.map(([personId, draft]) => this.publisher.publish(personId, draft)));
       const failed = results.filter((result) => result.status === 'rejected').length;
-      if (failed > 0) this.logger.warn(`Notificação não saiu em tempo real para ${failed} de ${rows.length} pessoas.`);
+      if (failed > 0) this.logger.warn(`Notificação não saiu em tempo real para ${failed} de ${events.length} pessoas.`);
     } catch (error) {
       this.logger.warn(`Não foi possível publicar as notificações: ${String(error)}`);
     }
@@ -196,11 +288,13 @@ export class NotificationsService {
   }
 }
 
-/** Os ids de um `UPDATE ... RETURNING`: o driver devolve `[linhas, quantidade]`. */
-function returnedIds(result: unknown): string[] {
+/** As linhas de um `... RETURNING`: no `UPDATE` e no `DELETE`, o driver devolve `[linhas, quantidade]`. */
+function returned<Row>(result: unknown): Row[] {
   const list = result as unknown[];
-  return ((Array.isArray(list[0]) ? list[0] : list) as { id: string }[]).map((row) => row.id);
+  return (Array.isArray(list[0]) ? list[0] : list) as Row[];
 }
+
+const returnedIds = (result: unknown): string[] => returned<{ id: string }>(result).map((row) => row.id);
 
 interface NotificationRow {
   id: string;

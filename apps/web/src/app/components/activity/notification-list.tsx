@@ -7,7 +7,7 @@ import useSWRInfinite from "swr/infinite";
 import { Button } from "@/app/components/ui/button";
 import { EmptyState } from "@/app/components/ui/empty-state";
 import { Skeleton } from "@/app/components/ui/skeleton";
-import { addNotification, belongsTo, markRead, notificationsUrl, type NotificationPage, type NotificationTab } from "@/lib/notifications";
+import { addNotification, belongsTo, markRead, notificationsUrl, removeNotification, updateNotification, type NotificationPage, type NotificationTab } from "@/lib/notifications";
 import { getRealtimeClient } from "@/lib/realtime/realtime";
 import { fetchJson, SessionEndedError } from "./fetch-json";
 import { NotificationItem } from "./notification-item";
@@ -53,7 +53,8 @@ export function NotificationList({ tab }: { tab: NotificationTab }) {
   const { data, error, isLoading, isValidating, size, setSize, mutate } = useSWRInfinite(
     (index, previous: NotificationPage | null) => {
       if (index === 0) return notificationsUrl(tab);
-      return previous?.tem_mais ? notificationsUrl(tab, previous.notificacoes.at(-1)!.id) : null;
+      const last = previous?.notificacoes.at(-1);
+      return previous?.tem_mais && last ? notificationsUrl(tab, last.id) : null;
     },
     fetchJson<NotificationPage>,
     {
@@ -68,20 +69,25 @@ export function NotificationList({ tab }: { tab: NotificationTab }) {
     },
   );
 
-  // A notificação nova e a leitura entram na lista sem pedir de novo; com a primeira leitura ainda a caminho, ela é refeita.
+  // O que muda nas notificações entra na lista sem pedir de novo; com a primeira leitura ainda a caminho, ela é refeita.
   useEffect(() => {
     const apply = (change: (pages: NotificationPage[]) => NotificationPage[]) =>
       void mutate((pages) => pages && change(pages), { revalidate: false }).then((pages) => {
-        if (!pages) void mutate();
+        // Uma página que esvaziou com mais por vir perde a âncora da seguinte: a lista é relida.
+        if (!pages || pages.some((page) => page.tem_mais && page.notificacoes.length === 0)) void mutate();
       });
     const client = getRealtimeClient();
     const offCreated = client.subscribe("notificacao_criada", (event) => {
       const { notificacao } = event.dados;
       if (belongsTo(tab, notificacao)) apply((pages) => addNotification(pages, notificacao));
     });
+    const offUpdated = client.subscribe("notificacao_atualizada", (event) => apply((pages) => updateNotification(pages, tab, event.dados.notificacao)));
+    const offRemoved = client.subscribe("notificacao_removida", (event) => apply((pages) => removeNotification(pages, event.dados.notificacao_id)));
     const offRead = client.subscribe("notificacoes_lidas", (event) => apply((pages) => markRead(pages, event.dados)));
     return () => {
       offCreated();
+      offUpdated();
+      offRemoved();
       offRead();
     };
   }, [tab, mutate]);

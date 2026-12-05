@@ -3,6 +3,8 @@ import { account, createChannel, expect, openSession, submitMessage, test } from
 
 test.describe("Atividade", () => {
   test("a menção num canal aparece em Atividade, nas abas, pelo teclado", async ({ browser }) => {
+    // Duas pessoas, o fluxo inteiro de Atividade e o axe em cada tela: não cabe no tempo de um teste comum.
+    test.slow();
     const [author, mentioned] = await Promise.all([openSession(browser, account("canais-a")), openSession(browser, account("canais-b"))]);
     const stamp = Date.now().toString(36);
     const channel = `atividade-${stamp}`;
@@ -27,8 +29,12 @@ test.describe("Atividade", () => {
     await submitMessage(author);
     const alert = mentioned.getByRole("listitem").filter({ hasText: `de novo @e2e-canais-b ${stamp}b` }).filter({ has: mentioned.getByRole("button", { name: "Abrir" }) });
     await expect(alert).toContainText(`E2E canais-a mencionou você em #${channel}`);
+    // O ponteiro sobre o aviso segura o tempo dele; e ele entra esmaecendo, o que o axe mediria como contraste baixo.
+    await alert.hover();
+    await expect(alert).toHaveCSS("opacity", "1");
     expect((await new AxeBuilder({ page: mentioned }).analyze()).violations).toEqual([]);
-    await alert.getByRole("button", { name: "Close toast" }).click();
+    await mentioned.mouse.move(0, 0);
+    await expect(alert).toHaveCount(0, { timeout: 10_000 });
     await expect(mentioned.getByRole("list", { name: "Notificações" }).getByRole("link", { name: new RegExp(`de novo .*${stamp}b`) })).toBeVisible();
     expect((await new AxeBuilder({ page: mentioned }).analyze()).violations).toEqual([]);
 
@@ -79,6 +85,8 @@ test.describe("Atividade", () => {
     await expect(markAll).toBeDisabled();
     await expect(rail.getByRole("link", { name: "Atividade", exact: true })).toBeVisible();
     await expect(mine.filter({ hasText: "Não lida" })).toHaveCount(0);
+    // Marcar tudo recolhe os alertas.
+    await expect(mentioned.getByRole("button", { name: "Abrir" })).toHaveCount(0);
     expect((await new AxeBuilder({ page: mentioned }).analyze()).violations).toEqual([]);
 
     // Apagar a mensagem leva a notificação embora, sem recarregar.

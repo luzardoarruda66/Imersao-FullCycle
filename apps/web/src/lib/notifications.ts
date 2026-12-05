@@ -75,3 +75,24 @@ export function markRead(pages: NotificationPage[], { ids, ate }: { ids?: string
   if (!pages.some((page) => page.notificacoes.some((item) => !item.lida && covered(item)))) return pages;
   return pages.map((page) => ({ ...page, notificacoes: page.notificacoes.map((item) => (!item.lida && covered(item) ? { ...item, lida: true } : item)) }));
 }
+
+/** Tira a notificação das páginas carregadas; se não está em nenhuma, devolve as mesmas. */
+export function removeNotification(pages: NotificationPage[], id: string): NotificationPage[] {
+  if (!pages.some((page) => page.notificacoes.some((item) => item.id === id))) return pages;
+  return pages.map((page) => ({ ...page, notificacoes: page.notificacoes.filter((item) => item.id !== id) }));
+}
+
+/**
+ * Aplica uma notificação que mudou à lista de uma aba: troca a que está carregada, tira a que deixou de ser da aba e
+ * inclui a que passou a ser, se ela cabe no trecho já carregado (as mais antigas chegam pela paginação).
+ */
+export function updateNotification(pages: NotificationPage[], tab: NotificationTab, notification: Notification): NotificationPage[] {
+  if (!belongsTo(tab, notification)) return removeNotification(pages, notification.id);
+  if (pages.some((page) => page.notificacoes.some((item) => item.id === notification.id))) {
+    return pages.map((page) => ({ ...page, notificacoes: page.notificacoes.map((item) => (item.id === notification.id ? notification : item)) }));
+  }
+  const last = pages.at(-1);
+  const oldest = pages.flatMap((page) => page.notificacoes).at(-1);
+  const fits = last && (!last.tem_mais || (oldest && Date.parse(notification.criada_em) > Date.parse(oldest.criada_em)));
+  return fits ? addNotification(pages, notification) : pages;
+}

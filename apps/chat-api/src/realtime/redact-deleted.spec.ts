@@ -19,7 +19,27 @@ const edited = (m: ChatMessage, n = 2): ChatEvent => ({ id: `a-1-${n}`, momento:
 const deleted = (id: string, n = 3): ChatEvent => ({ id: `a-1-${n}`, momento: 'x', tipo: 'mensagem_apagada', dados: { conversa_id: 'c1', mensagem_id: id } }) as ChatEvent;
 const quote = (id: string, trecho: string) => ({ id, autor: { id: 'p1', nome: 'Ana', usuario: 'ana' }, trecho, apagada: false });
 
+const counts = { todas: 0, mencoes: 0, diretas: 0 };
+const notification = (tipo: 'notificacao_criada' | 'notificacao_atualizada', id: string, trecho: string): ChatEvent =>
+  ({ id: 'a-1-1', momento: 'x', tipo, dados: { notificacao: { id, trecho }, nao_lidas: counts } }) as ChatEvent;
+const removed = (id: string): ChatEvent => ({ id: 'a-1-3', momento: 'x', tipo: 'notificacao_removida', dados: { notificacao_id: id, nao_lidas: counts } }) as ChatEvent;
+const excerpts = (events: ChatEvent[]) => events.map((e) => (e.dados as { notificacao?: { trecho: string } }).notificacao?.trecho);
+
 describe('redactDeleted', () => {
+  it('notificação: o trecho velho não volta, o da removida some, e a que não mudou fica como estava', () => {
+    const untouched = notification('notificacao_criada', 'n3', 'fica');
+    const out = redactDeleted([
+      notification('notificacao_criada', 'n1', 'velho'),
+      notification('notificacao_criada', 'n2', 'segredo'),
+      untouched,
+      notification('notificacao_atualizada', 'n1', 'meio'),
+      notification('notificacao_atualizada', 'n1', 'novo'),
+      removed('n2'),
+    ]);
+    expect(excerpts(out)).toEqual(['novo', '', 'fica', 'novo', 'novo', undefined]);
+    expect(out[2]).toBe(untouched);
+  });
+
   it('apaga o texto, as menções e a citação das mensagens criadas e editadas que foram apagadas depois', () => {
     const events = [created(message('m1', 'segredo')), edited(message('m1', 'segredo editado', { editada_em: 'y' })), deleted('m1')];
     const out = redactDeleted(events);

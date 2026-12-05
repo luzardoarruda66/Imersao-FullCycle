@@ -7,17 +7,10 @@ import useSWRInfinite from "swr/infinite";
 import { Button } from "@/app/components/ui/button";
 import { EmptyState } from "@/app/components/ui/empty-state";
 import { Skeleton } from "@/app/components/ui/skeleton";
-import { notificationsUrl, type NotificationPage, type NotificationTab } from "@/lib/notifications";
+import { addNotification, belongsTo, notificationsUrl, type NotificationPage, type NotificationTab } from "@/lib/notifications";
+import { getRealtimeClient } from "@/lib/realtime/realtime";
+import { fetchJson, SessionEndedError } from "./fetch-json";
 import { NotificationItem } from "./notification-item";
-
-class SessionEndedError extends Error {}
-
-async function fetchPage(url: string): Promise<NotificationPage> {
-  const response = await fetch(url);
-  if (response.status === 401) throw new SessionEndedError();
-  if (!response.ok) throw new Error("A leitura de Atividade falhou.");
-  return (await response.json()) as NotificationPage;
-}
 
 const EMPTY: Record<NotificationTab, { icon: LucideIcon; description: string }> = {
   todas: { icon: BellOff, description: "Menções, mensagens diretas e avisos de tarefas aparecem aqui assim que chegam." },
@@ -62,7 +55,7 @@ export function NotificationList({ tab }: { tab: NotificationTab }) {
       if (index === 0) return notificationsUrl(tab);
       return previous?.tem_mais ? notificationsUrl(tab, previous.notificacoes.at(-1)!.id) : null;
     },
-    fetchPage,
+    fetchJson<NotificationPage>,
     {
       revalidateOnFocus: false,
       shouldRetryOnError: false,
@@ -71,6 +64,19 @@ export function NotificationList({ tab }: { tab: NotificationTab }) {
         if (failure instanceof SessionEndedError) router.refresh();
       },
     },
+  );
+
+  // A notificação nova entra na lista sem pedir de novo; com a primeira leitura ainda a caminho, ela é refeita.
+  useEffect(
+    () =>
+      getRealtimeClient().subscribe("notificacao_criada", (event) => {
+        const { notificacao } = event.dados;
+        if (!belongsTo(tab, notificacao)) return;
+        void mutate((pages) => pages && addNotification(pages, notificacao), { revalidate: false }).then((pages) => {
+          if (!pages) void mutate();
+        });
+      }),
+    [tab, mutate],
   );
 
   const items = data?.flatMap((page) => page.notificacoes) ?? [];

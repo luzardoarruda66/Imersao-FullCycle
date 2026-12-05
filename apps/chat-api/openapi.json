@@ -751,6 +751,21 @@
         ]
       }
     },
+    "/v1/notificacoes/nao-lidas": {
+      "get": {
+        "operationId": "NotificationsController_unread",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "As não lidas de quem pede, no total e por aba",
+        "tags": [
+          "notificacoes"
+        ]
+      }
+    },
     "/v1/notificacoes": {
       "get": {
         "operationId": "NotificationsController_list",

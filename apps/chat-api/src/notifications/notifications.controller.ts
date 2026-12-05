@@ -9,6 +9,12 @@ import { NotificationsService } from './notifications.service.js';
 export class NotificationsController {
   constructor(private readonly notifications: NotificationsService) {}
 
+  @ApiOperation({ summary: 'As não lidas de quem pede, no total e por aba' })
+  @Get('nao-lidas')
+  async unread(@CurrentUser('id') personId: string) {
+    return (await this.notifications.unread([personId])).get(personId);
+  }
+
   @ApiOperation({ summary: 'Uma página das notificações de quem pede, por aba, da mais recente à mais antiga' })
   @Get()
   list(@Query({ schema: listNotificationsSchema }) query: ListNotificationsDto, @CurrentUser('id') personId: string) {

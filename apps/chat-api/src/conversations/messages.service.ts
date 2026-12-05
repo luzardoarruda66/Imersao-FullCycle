@@ -104,7 +104,7 @@ export class MessagesService {
       if (mentioned.length > 0) {
         await manager.insert(MentionEntity, mentioned.map((mention) => ({ messageId: id, personId: mention.id, createdAt })));
       }
-      await this.notifications.createForMessage(manager, {
+      const notificationIds = await this.notifications.createForMessage(manager, {
         messageId: id,
         createdAt,
         direct: conversation.type === 'direta',
@@ -140,13 +140,14 @@ export class MessagesService {
         author_emoji: author!.status_emoji,
         ...quoteColumns(quote),
       }, mentioned);
-      return { message, counts };
+      return { message, counts, notificationIds };
     });
     if (!stored) return (await this.sentWith(conversation.id, authorId, sendId!))!;
-    const { message, counts } = stored;
+    const { message, counts, notificationIds } = stored;
 
     // A publicação nunca derruba o envio: o dado já está gravado.
     await this.events.messageCreated(conversation, message, [...new Set([...everyone, authorId])], (personId) => counts.get(personId) ?? { nao_lidas: 0, mencoes: 0 });
+    await this.notifications.publishCreated(notificationIds);
     return message;
   }
 

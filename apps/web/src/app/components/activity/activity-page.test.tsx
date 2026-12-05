@@ -1,10 +1,19 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import type { Notification } from "@/lib/notifications";
 import { ActivityPage } from "./activity-page";
 
 const navigation = vi.hoisted(() => ({ search: "", refresh: vi.fn() }));
+const realtime = vi.hoisted(() => ({ listeners: new Set<(event: unknown) => void>() }));
+vi.mock("@/lib/realtime/realtime", () => ({
+  getRealtimeClient: () => ({
+    subscribe: (_type: string, listener: (event: unknown) => void) => {
+      realtime.listeners.add(listener);
+      return () => realtime.listeners.delete(listener);
+    },
+  }),
+}));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/atividade",
   useSearchParams: () => new URLSearchParams(navigation.search),
@@ -26,6 +35,9 @@ const notification = (id: string, extra: Partial<Notification> = {}): Notificati
 });
 
 const fetchMock = vi.fn<(url: string) => Promise<Response>>();
+/** As não lidas têm resposta própria: o resto do teste só cuida das listas. */
+let unread = { todas: 0, mencoes: 0, diretas: 0 };
+const listCalls = () => fetchMock.mock.calls.filter(([url]) => !url.includes("nao-lidas"));
 const reply = (notificacoes: Notification[], tem_mais = false) => Response.json({ notificacoes, tem_mais });
 const open = () =>
   render(
@@ -39,7 +51,9 @@ describe("ActivityPage", () => {
     navigation.search = "";
     navigation.refresh.mockReset();
     fetchMock.mockReset();
-    vi.stubGlobal("fetch", fetchMock);
+    unread = { todas: 0, mencoes: 0, diretas: 0 };
+    realtime.listeners.clear();
+    vi.stubGlobal("fetch", (url: string) => (url.includes("nao-lidas") ? Promise.resolve(Response.json(unread)) : fetchMock(url)));
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -82,7 +96,7 @@ describe("ActivityPage", () => {
     navigation.search = "aba=tarefas";
     open();
     expect(screen.getByText("Nenhuma tarefa delegada")).toBeInTheDocument();
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(listCalls()).toEqual([]);
   });
 
   it("na falha, diz o erro e tenta de novo", async () => {
@@ -99,6 +113,22 @@ describe("ActivityPage", () => {
     expect(await screen.findByText("trecho 3")).toBeInTheDocument();
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
     expect(screen.queryByRole("button", { name: "Carregar mais" })).not.toBeInTheDocument();
+  });
+
+  it("as abas mostram as não lidas de cada uma, e a notificação nova entra sem pedir de novo", async () => {
+    unread = { todas: 120, mencoes: 1, diretas: 0 };
+    fetchMock.mockImplementation(async () => reply([notification("1", { criada_em: "2026-01-01T10:00:00.000Z" })]));
+    open();
+    expect(await screen.findByRole("tab", { name: "Todas, 99+ notificações não lidas" })).toHaveTextContent("99+");
+    expect(screen.getByRole("tab", { name: "Menções, 1 notificação não lida" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Mensagens diretas" })).toHaveTextContent(/^Mensagens diretas$/);
+    await screen.findByText("trecho 1");
+    const calls = listCalls().length;
+    act(() => {
+      for (const listener of [...realtime.listeners]) listener({ dados: { notificacao: notification("2"), nao_lidas: unread } });
+    });
+    await waitFor(() => expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("trecho 2"));
+    expect(listCalls()).toHaveLength(calls);
   });
 
   it("com a sessão encerrada, relê a casca", async () => {

@@ -13,6 +13,7 @@ test.describe("Atividade", () => {
     await expect(author.getByRole("main").getByRole("listitem").filter({ hasText: `@e2e-canais-b ${stamp}` })).toBeVisible();
 
     const rail = mentioned.getByRole("navigation", { name: "Seções" });
+    await expect(rail.getByRole("link", { name: /^Atividade/ })).toBeVisible();
     await rail.getByRole("link", { name: "Atividade" }).press("Enter");
     await expect(mentioned.getByRole("heading", { level: 1, name: "Atividade" })).toBeVisible();
     await expect(rail.getByRole("link", { name: "Atividade" })).toHaveAttribute("aria-current", "page");
@@ -21,9 +22,13 @@ test.describe("Atividade", () => {
     await expect(rail.getByRole("link", { name: /^Atividade ?, .*não lidas?$/ })).toBeVisible();
     await expect(mentioned.getByRole("tab", { name: /^Menções ?, .*não lidas?$/ })).toBeVisible();
 
-    // Uma menção nova aparece sem recarregar.
+    // Uma menção nova aparece sem recarregar, com o alerta na tela.
     await author.getByRole("textbox", { name: /^Mensagem para/ }).fill(`de novo @e2e-canais-b ${stamp}b`);
     await submitMessage(author);
+    const alert = mentioned.getByRole("listitem").filter({ hasText: `de novo @e2e-canais-b ${stamp}b` }).filter({ has: mentioned.getByRole("button", { name: "Abrir" }) });
+    await expect(alert).toContainText(`E2E canais-a mencionou você em #${channel}`);
+    expect((await new AxeBuilder({ page: mentioned }).analyze()).violations).toEqual([]);
+    await alert.getByRole("button", { name: "Close toast" }).click();
     await expect(mentioned.getByRole("list", { name: "Notificações" }).getByRole("link", { name: new RegExp(`de novo .*${stamp}b`) })).toBeVisible();
     expect((await new AxeBuilder({ page: mentioned }).analyze()).violations).toEqual([]);
 
@@ -56,11 +61,19 @@ test.describe("Atividade", () => {
     await expect(mine).toHaveCount(2);
     await expect(mine.filter({ hasText: "Não lida" })).toHaveCount(0);
 
+    // "Abrir" no alerta leva à mensagem e a marca como lida.
+    await author.getByRole("textbox", { name: /^Mensagem para/ }).fill(`abre @e2e-canais-b ${stamp}d`);
+    await submitMessage(author);
+    await mentioned.getByRole("button", { name: "Abrir" }).press("Enter");
+    await expect(mentioned.getByRole("main").getByRole("listitem").filter({ hasText: `${stamp}d` })).toBeFocused();
+    await rail.getByRole("link", { name: /^Atividade/ }).click();
+    await expect(mine.filter({ hasText: "Não lida" })).toHaveCount(0);
+
     // "Marcar tudo como lido", pelo teclado, zera o trilho e as abas.
     await author.getByRole("textbox", { name: /^Mensagem para/ }).fill(`mais uma @e2e-canais-b ${stamp}c`);
     await submitMessage(author);
     const markAll = mentioned.getByRole("button", { name: "Marcar tudo como lido" });
-    await expect(mine).toHaveCount(3);
+    await expect(mine).toHaveCount(4);
     await expect(markAll).toBeEnabled();
     await markAll.press("Enter");
     await expect(markAll).toBeDisabled();
@@ -74,7 +87,7 @@ test.describe("Atividade", () => {
     await sent.getByRole("button", { name: "Mais ações" }).click();
     await author.getByRole("menuitem", { name: "Apagar" }).click();
     await author.getByRole("alertdialog").getByRole("button", { name: "Apagar" }).click();
-    await expect(mine).toHaveCount(2);
+    await expect(mine).toHaveCount(3);
 
     await Promise.all([author, mentioned].map((page) => page.context().close()));
   });

@@ -223,7 +223,10 @@ describe('Notificações em tempo real e não lidas (e2e Socket.IO)', () => {
     await erase(direta, gone);
     const back = await connect(bia, lastEvent);
     await back.waitFor(() => removedEvents(back).length === 1);
-    expect(created(back).map((e) => e.dados.notificacao.trecho)).toEqual(['', 'texto novo']);
+    expect(created(back).map((e) => [e.dados.notificacao.trecho, e.dados.notificacao.lida])).toEqual([
+      ['', true],
+      ['texto novo', false],
+    ]);
     expect(JSON.stringify(back.events.filter((e) => e.tipo.startsWith('notificacao')))).not.toContain('segredo');
   });
 });

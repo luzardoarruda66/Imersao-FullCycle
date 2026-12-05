@@ -1,6 +1,6 @@
 # LLD — Full Cycle Chat
 
-2026-12-04 · Luiz Carlos · Status: rascunho · HLD: [hld.md](hld.md)
+2026-12-05 · Luiz Carlos · Status: rascunho · HLD: [hld.md](hld.md)
 
 **Onde mora cada fato**
 
@@ -14,7 +14,7 @@
 | Contrato REST da API do chat | `apps/chat-api/openapi.json`, gerado pelo `@nestjs/swagger` (`pnpm openapi`); o teste E2E falha quando ele fica velho |
 | Contrato REST do Serviço de agentes | `apps/agents/openapi.json`, gerado pelo FastAPI (planejado) |
 | Catálogo de códigos de erro | Os snapshots OpenAPI, como enum na resposta de erro de cada rota (`apps/chat-api`: existe; os outros projetos, planejado) |
-| Eventos do WebSocket | Schemas Zod e tipos em `packages/chat-events/` (`diagnostico`, `mensagem_criada`, `conversa_visivel`, `pronto` e `perdido` existem, `contagem_atualizada` e `digitando` existem, `mensagem_editada` e `mensagem_apagada` existem; os outros, com as funcionalidades que os emitem) |
+| Eventos do WebSocket | Schemas Zod e tipos em `packages/chat-events/` (`diagnostico`, `mensagem_criada`, `conversa_visivel`, `pronto` e `perdido` existem, `contagem_atualizada` e `digitando` existem, `mensagem_editada` e `mensagem_apagada` existem, `notificacao_criada`, `notificacao_atualizada`, `notificacao_removida` e `notificacoes_lidas` existem; os outros, com as funcionalidades que os emitem) |
 | Schema do Banco do chat | `apps/chat-api/migrations/`, migrações do TypeORM |
 | Schema do Banco dos agentes | A definir |
 | Schema do Banco de negócio | Script de carga em `apps/agents/scripts/` (planejado) |
@@ -229,7 +229,7 @@ novas tentativas e idempotência").
     que roda depois não conta a mensagem apagada e a exclusão que roda depois desconta só de quem
     não leu.
 
-- **Notificações (F1-06, `planejada`).** Uma por (pessoa, mensagem), criada na transação da
+- **Notificações (F1-06, `existe`).** Uma por (pessoa, mensagem), criada na transação da
   mensagem para quem é mencionado e para o outro participante da conversa direta; o autor nunca é
   notificado, e nada é criado para trás. Na edição, a menção que entra cria a notificação só para
   quem ainda não leu a mensagem; a que sai a remove, ou, em conversa direta, só tira a marca de
@@ -313,7 +313,7 @@ exigem estão em "Conceitos transversais de implementação", seção "Concorrê
 | Chat | Mensagens: edição, citação (só de mensagem da mesma conversa) e exclusão, que zera o texto e mantém a linha | existe |
 | Chat | Menções: uma linha por (mensagem, pessoa mencionada), única na dupla, removida com a pessoa e quando a mensagem é apagada ou a menção sai na edição. É a fonte do contador de menções e da notificação da F1-06 | existe |
 | Chat | Estado de leitura, por pessoa e conversa: posição de leitura (a última mensagem lida), contador de não lidas e contador de menções, nunca negativos. Regras em "Concorrência e idempotência" | existe |
-| Chat | Notificações: uma linha por (pessoa, mensagem), única na dupla, com as marcas de menção e de conversa direta e o momento da leitura; sem o texto. Regras em "Concorrência e idempotência" | planejada |
+| Chat | Notificações: uma linha por (pessoa, mensagem), única na dupla, com as marcas de menção e de conversa direta e o momento da leitura; sem o texto. Regras em "Concorrência e idempotência" | existe |
 | Chat | Pessoas: emoji de status (opcional) e marca de ausente manual (F1-07) | existe |
 | Chat | Tarefas | a detalhar |
 | Chat | Pedidos aos agentes e ações de bot | a detalhar |
@@ -398,10 +398,10 @@ de eventos do WebSocket estão a definir. O que já está decidido:
 | `GET /v1/conversas/:id/mencionaveis` (API do chat) | existe | Os participantes da conversa, menos quem pede, para a lista de `@`: id, nome e @usuário, ordenados por nome, até `resultados da busca de pessoas`, com a busca (`busca`) da F1-03. Pelo serviço de participação: conversa alheia é `conversa_inexistente` |
 | `GET /api/conversas/:id/mencionaveis` (BFF) | existe | Repassa a lista de `@` para o SWR do navegador |
 | Eventos `mensagem_editada` e `mensagem_apagada` (WebSocket) | existe | Depois do commit, um por participante: a mensagem completa, ou o id da mensagem e a conversa. Entram nos eventos de reconexão do Redis; `contagem_atualizada` sai só para quem teve contador alterado |
-| `GET /v1/notificacoes` (API do chat) | planejada | As notificações de quem pede, por aba (`todas`, `mencoes`, `diretas`), da mais recente à mais antiga, por âncora (`antes`, `tem_mais`), até `tamanho da página de Atividade` |
-| `GET /v1/notificacoes/nao-lidas` (API do chat) | planejada | As não lidas de quem pede, no total e por aba |
-| `POST /v1/notificacoes/:id/leitura` e `POST /v1/notificacoes/leitura` (API do chat) | planejada | Marca uma, ou todas até a mais recente informada; repetir é sucesso sem efeito. Notificação alheia ou inexistente: `notificacao_inexistente` (404) |
-| Eventos `notificacao_criada`, `notificacao_atualizada`, `notificacao_removida` e `notificacoes_lidas` (WebSocket) | planejada | Depois do commit, para o dono, com as não lidas no total e por aba; entram nos eventos de reconexão |
+| `GET /v1/notificacoes` (API do chat) | existe | As notificações de quem pede, por aba (`todas`, `mencoes`, `diretas`), da mais recente à mais antiga, por âncora (`antes`, `tem_mais`), até `tamanho da página de Atividade` |
+| `GET /v1/notificacoes/nao-lidas` (API do chat) | existe | As não lidas de quem pede, no total e por aba |
+| `POST /v1/notificacoes/:id/leitura` e `POST /v1/notificacoes/leitura` (API do chat) | existe | Marca uma, ou todas até a mais recente informada; repetir é sucesso sem efeito. Notificação alheia ou inexistente: `notificacao_inexistente` (404) |
+| Eventos `notificacao_criada`, `notificacao_atualizada`, `notificacao_removida` e `notificacoes_lidas` (WebSocket) | existe | Depois do commit, para o dono, com as não lidas no total e por aba; entram nos eventos de reconexão |
 | `PUT /v1/eu/perfil` e `PUT /v1/eu/presenca` (API do chat) | existe | Edita o próprio Perfil (`dados_invalidos`, 400) e liga ou desliga a ausência manual |
 | Eventos `perfil_atualizado` e `presenca_alterada` (WebSocket) | existe | Para todos os membros. O de Perfil entra nos eventos de reconexão; o de presença é só ao vivo e só sai quando o valor muda, porque repor presença velha seria mentira |
 
@@ -481,7 +481,7 @@ definir.
 | `/conversas/[id]` | Sessão | A conversa e as `mensagens devolvidas por leitura` mais recentes | Enviar mensagem, mencionando; citar, copiar texto, editar e apagar; ver os participantes e convidar, no canal privado | existe |
 | A definir | Sessão | Histórico da conversa | "digitando"; botões de resposta pronta | a detalhar |
 | A definir (lateral) | Sessão | Contadores de não lidas e de menções, na lateral (selo de `99+` acima de 99; sem selo em zero; menções somadas pela F1-05) | — | existe |
-| `/atividade` | Sessão | Notificações, nas abas Todas, Menções, Mensagens diretas e Tarefas, com as não lidas de cada uma | Abrir a mensagem; marcar tudo como lido; concluir e reabrir tarefa (F1-10) | planejada |
+| `/atividade` | Sessão | Notificações, nas abas Todas, Menções, Mensagens diretas e Tarefas, com as não lidas de cada uma | Abrir a mensagem; marcar tudo como lido; concluir e reabrir tarefa (F1-10) | existe |
 | `/pessoas/[id]` | Sessão | Perfil de qualquer membro, pelo id e não pelo @usuário, para o link não quebrar se a operação trocar o @usuário | Abrir conversa direta, menos no próprio Perfil. O próprio Perfil se edita, e a presença se muda, pelo menu do usuário | existe |
 | Diálogo na lateral, aberto pela seção "Conversas diretas" | Sessão | Busca de pessoas, por `GET /api/pessoas` no BFF, com SWR | Abrir conversa direta ou o Perfil; substitui o seletor de membros da F1-02 | existe |
 | A definir | Sessão; conectar e desconectar só para administrador | Agentes e estado de conexão | Conectar e desconectar agente | a detalhar |
@@ -550,7 +550,7 @@ identificador), e o `conversa_visivel` faz o `web` reler a lateral.
   trouxeram. Outro armazenamento alimenta a bolinha de presença; a cada conexão ele esquece o que
   guardou e a página relê, pelo servidor. O tema escolhido fica num cookie do navegador e a página
   carrega já nele (design system, "Tema claro e escuro").
-- **Atividade (F1-06, `planejada`).** Listas e não lidas no SWR, atualizadas pelos eventos. O destino
+- **Atividade (F1-06, `existe`).** Listas e não lidas no SWR, atualizadas pelos eventos. O destino
   é `/conversas/:id?mensagem=`, que carrega o histórico até a mensagem, destaca e foca. O alerta na
   tela sai em aba visível fora da conversa da mensagem.
 
@@ -595,7 +595,7 @@ identificador), e o `conversa_visivel` faz o `web` reler a lateral.
 | Resultados da busca de pessoas | No máximo 20 | API do chat | Constante `PEOPLE_SEARCH_LIMIT`, no mesmo arquivo |
 | Prazo para editar e apagar | 4 horas depois do envio (PRD da F1-05) | API do chat e `web` | Constante `EDIT_WINDOW_MS`, em `apps/chat-api/src/config/values.ts`, e a cópia em `apps/web/src/lib/messages.ts` |
 | Tamanho do trecho da citação | 140 caracteres, contados como caracteres de verdade (spec da F1-05) | API do chat e `web` | Constante `QUOTE_EXCERPT_MAX`, no mesmo arquivo, e a cópia em `apps/web/src/lib/messages.ts` |
-| Tamanho da página de Atividade | 50 notificações (spec da F1-06) | API do chat | A definir |
+| Tamanho da página de Atividade | 50 notificações (spec da F1-06) | API do chat | Constante `NOTIFICATIONS_PER_PAGE`, em `apps/chat-api/src/config/values.ts` |
 | Limites do Perfil | Nome de 1 a 80 caracteres; cargo até 80; telefone até 30; mensagem de status até 100 (PRD da F1-07) | API do chat e `web` | Constantes `PERSON_NAME_MAX`, `JOB_TITLE_MAX`, `PHONE_MAX` e `STATUS_TEXT_MAX`, em `apps/chat-api/src/config/values.ts`, e as cópias em `apps/web/src/lib/schemas.ts` |
 | Lista de emojis de status | 💬 🎧 📅 🍽️ 🏠 🌴 🤒 (PRD da F1-07) | API do chat e `web` | Constante `STATUS_EMOJIS`, no mesmo arquivo, e a cópia em `apps/web/src/lib/people.ts` |
 | Espera para ficar ausente | 30 segundos sem conexão (PRD da F1-07) | API do chat | Constante `AWAY_WAIT_MS`, em `apps/chat-api/src/config/values.ts` |

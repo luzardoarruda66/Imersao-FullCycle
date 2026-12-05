@@ -6,6 +6,8 @@ test.describe("Atividade", () => {
     // Duas pessoas, o fluxo inteiro de Atividade e o axe em cada tela: não cabe no tempo de um teste comum.
     test.slow();
     const [author, mentioned] = await Promise.all([openSession(browser, account("canais-a")), openSession(browser, account("canais-b"))]);
+    // Os avisos entram e se abrem em pilha esmaecendo, o que o axe mediria como contraste baixo; sem movimento, o Sonner não anima.
+    await mentioned.emulateMedia({ reducedMotion: "reduce" });
     const stamp = Date.now().toString(36);
     const channel = `atividade-${stamp}`;
     await createChannel(author, channel, "Público");
@@ -29,7 +31,7 @@ test.describe("Atividade", () => {
     await submitMessage(author);
     const alert = mentioned.getByRole("listitem").filter({ hasText: `de novo @e2e-canais-b ${stamp}b` }).filter({ has: mentioned.getByRole("button", { name: "Abrir" }) });
     await expect(alert).toContainText(`E2E canais-a mencionou você em #${channel}`);
-    // O ponteiro sobre o aviso segura o tempo dele; e ele entra esmaecendo, o que o axe mediria como contraste baixo.
+    // O ponteiro sobre o aviso segura o tempo dele.
     await alert.hover();
     await expect(alert).toHaveCSS("opacity", "1");
     expect((await new AxeBuilder({ page: mentioned }).analyze()).violations).toEqual([]);

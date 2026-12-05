@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { SessionError } from "@/app/components/auth/session-error";
 import { ActivityAlerts } from "@/app/components/activity/activity-alerts";
+import { BrowserNotifier } from "@/app/components/activity/browser-notifier";
 import { RealtimeConnection } from "@/app/components/realtime/realtime-connection";
 import { Rail } from "@/app/components/workspace-nav/rail";
 import { Sidebar } from "@/app/components/workspace-nav/sidebar";
@@ -34,6 +35,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
     <div className="flex h-screen">
       <RealtimeConnection />
       <ActivityAlerts />
+      <BrowserNotifier />
       <Rail profile={session.member.perfil} markedAway={session.member.ausente_manual} />
       <Sidebar list={list.kind === "ok" ? list.data : null} />
       <main className="flex min-w-0 flex-1 flex-col bg-surface">

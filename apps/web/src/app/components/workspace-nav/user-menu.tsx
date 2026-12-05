@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { setPresenceAction, signOutAction } from "@/app/actions/session";
+import { BrowserNotificationsItem } from "@/app/components/activity/browser-notifications-item";
 import { ChangePasswordDialog } from "@/app/components/auth/change-password-dialog";
 import { EditProfileDialog } from "@/app/components/profile/edit-profile-dialog";
 import { Avatar } from "@/app/components/ui/avatar";
@@ -21,7 +22,7 @@ import { useLiveProfile } from "@/lib/live-profiles";
 import { profilePath, type PersonProfile } from "@/lib/people";
 import { usePresence } from "@/lib/presence";
 
-/** Menu do usuário, aberto pelo avatar (component set `UserMenu`): o nome e a presença, a marca de ausente, o Perfil e a edição dele, a senha e sair. */
+/** Menu do usuário, aberto pelo avatar (component set `UserMenu`): o nome e a presença, a marca de ausente, o Perfil e a edição dele, a senha, o aviso do navegador e sair. */
 export function UserMenu({ profile: read, markedAway = false }: { profile: PersonProfile; markedAway?: boolean }) {
   // O que outra aba salvou vale aqui também: no avatar do trilho, no menu e no que o diálogo abre preenchido.
   const profile = useLiveProfile(read.id) ?? read;
@@ -89,6 +90,8 @@ export function UserMenu({ profile: read, markedAway = false }: { profile: Perso
             <Lock size={16} aria-hidden />
             Trocar senha
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <BrowserNotificationsItem />
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() =>
               startTransition(async () => {

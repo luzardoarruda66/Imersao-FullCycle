@@ -10,27 +10,40 @@ const redacted = (message: ChatMessage): ChatMessage => ({ ...message, texto: ''
  * vazio. O resto do evento, as contagens inclusive, fica como estava. Sem exclusão na lista, devolve a mesma lista.
  */
 export function redactDeleted(events: ChatEvent[]): ChatEvent[] {
-  return rewriteExcerpts(redactMessages(events));
+  return rewriteNotifications(redactMessages(events));
 }
 
 /**
- * O mesmo para as notificações: o trecho de um evento guardado é o de quando saiu. Os eventos de uma notificação que
- * depois mudou saem com o trecho mais novo da lista, e os de uma que depois saiu, sem trecho.
+ * O mesmo para as notificações: o item de um evento guardado é o de quando saiu. Os eventos de uma notificação que
+ * depois mudou saem com o trecho mais novo da lista; os de uma que depois saiu, sem trecho; e os de uma que depois saiu
+ * ou foi lida, já como lida, para o cliente que volta não alertar sobre o que não há mais a ver.
  */
-function rewriteExcerpts(events: ChatEvent[]): ChatEvent[] {
-  const latest = new Map<string, string>();
+function rewriteNotifications(events: ChatEvent[]): ChatEvent[] {
+  const excerpts = new Map<string, string>();
+  const removed = new Set<string>();
+  const read = new Set<string>();
+  const upTo: { id: string; criada_em: string }[] = [];
   for (const event of events) {
-    if (event.tipo === 'notificacao_atualizada') latest.set(event.dados.notificacao.id, event.dados.notificacao.trecho);
-    if (event.tipo === 'notificacao_removida') latest.set(event.dados.notificacao_id, '');
+    if (event.tipo === 'notificacao_atualizada') excerpts.set(event.dados.notificacao.id, event.dados.notificacao.trecho);
+    if (event.tipo === 'notificacao_removida') removed.add(event.dados.notificacao_id);
+    if (event.tipo === 'notificacoes_lidas') {
+      for (const id of event.dados.ids ?? []) read.add(id);
+      if (event.dados.ate) upTo.push(event.dados.ate);
+    }
   }
-  if (latest.size === 0) return events;
+  if (excerpts.size + removed.size + read.size + upTo.length === 0) return events;
+
+  // A ordem das notificações é por (criação, id), como no "marcar tudo".
+  const covered = ({ id, criada_em: at }: { id: string; criada_em: string }) =>
+    removed.has(id) || read.has(id) || upTo.some((limit) => at < limit.criada_em || (at === limit.criada_em && id <= limit.id));
 
   return events.map((event) => {
     if (event.tipo !== 'notificacao_criada' && event.tipo !== 'notificacao_atualizada') return event;
     const { notificacao } = event.dados;
-    const trecho = latest.get(notificacao.id);
-    if (trecho === undefined || trecho === notificacao.trecho) return event;
-    return { ...event, dados: { ...event.dados, notificacao: { ...notificacao, trecho } } } as ChatEvent;
+    const trecho = removed.has(notificacao.id) ? '' : (excerpts.get(notificacao.id) ?? notificacao.trecho);
+    const lida = notificacao.lida || covered(notificacao);
+    if (trecho === notificacao.trecho && lida === notificacao.lida) return event;
+    return { ...event, dados: { ...event.dados, notificacao: { ...notificacao, trecho, lida } } } as ChatEvent;
   });
 }
 

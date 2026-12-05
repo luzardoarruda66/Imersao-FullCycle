@@ -3,7 +3,11 @@ import { account, createChannel, expect, openSession, submitMessage, test } from
 
 test.describe("Atividade", () => {
   test("a menção num canal aparece em Atividade, nas abas, pelo teclado", async ({ browser }) => {
+    // Duas pessoas, o fluxo inteiro de Atividade e o axe em cada tela: não cabe no tempo de um teste comum.
+    test.slow();
     const [author, mentioned] = await Promise.all([openSession(browser, account("canais-a")), openSession(browser, account("canais-b"))]);
+    // Os avisos entram e se abrem em pilha esmaecendo, o que o axe mediria como contraste baixo; sem movimento, o Sonner não anima.
+    await mentioned.emulateMedia({ reducedMotion: "reduce" });
     const stamp = Date.now().toString(36);
     const channel = `atividade-${stamp}`;
     await createChannel(author, channel, "Público");
@@ -13,6 +17,7 @@ test.describe("Atividade", () => {
     await expect(author.getByRole("main").getByRole("listitem").filter({ hasText: `@e2e-canais-b ${stamp}` })).toBeVisible();
 
     const rail = mentioned.getByRole("navigation", { name: "Seções" });
+    await expect(rail.getByRole("link", { name: /^Atividade/ })).toBeVisible();
     await rail.getByRole("link", { name: "Atividade" }).press("Enter");
     await expect(mentioned.getByRole("heading", { level: 1, name: "Atividade" })).toBeVisible();
     await expect(rail.getByRole("link", { name: "Atividade" })).toHaveAttribute("aria-current", "page");
@@ -21,9 +26,17 @@ test.describe("Atividade", () => {
     await expect(rail.getByRole("link", { name: /^Atividade ?, .*não lidas?$/ })).toBeVisible();
     await expect(mentioned.getByRole("tab", { name: /^Menções ?, .*não lidas?$/ })).toBeVisible();
 
-    // Uma menção nova aparece sem recarregar.
+    // Uma menção nova aparece sem recarregar, com o alerta na tela.
     await author.getByRole("textbox", { name: /^Mensagem para/ }).fill(`de novo @e2e-canais-b ${stamp}b`);
     await submitMessage(author);
+    const alert = mentioned.getByRole("listitem").filter({ hasText: `de novo @e2e-canais-b ${stamp}b` }).filter({ has: mentioned.getByRole("button", { name: "Abrir" }) });
+    await expect(alert).toContainText(`E2E canais-a mencionou você em #${channel}`);
+    // O ponteiro sobre o aviso segura o tempo dele.
+    await alert.hover();
+    await expect(alert).toHaveCSS("opacity", "1");
+    expect((await new AxeBuilder({ page: mentioned }).analyze()).violations).toEqual([]);
+    await mentioned.mouse.move(0, 0);
+    await expect(alert).toHaveCount(0, { timeout: 10_000 });
     await expect(mentioned.getByRole("list", { name: "Notificações" }).getByRole("link", { name: new RegExp(`de novo .*${stamp}b`) })).toBeVisible();
     expect((await new AxeBuilder({ page: mentioned }).analyze()).violations).toEqual([]);
 
@@ -56,16 +69,26 @@ test.describe("Atividade", () => {
     await expect(mine).toHaveCount(2);
     await expect(mine.filter({ hasText: "Não lida" })).toHaveCount(0);
 
+    // "Abrir" no alerta leva à mensagem e a marca como lida.
+    await author.getByRole("textbox", { name: /^Mensagem para/ }).fill(`abre @e2e-canais-b ${stamp}d`);
+    await submitMessage(author);
+    await mentioned.getByRole("button", { name: "Abrir" }).press("Enter");
+    await expect(mentioned.getByRole("main").getByRole("listitem").filter({ hasText: `${stamp}d` })).toBeFocused();
+    await rail.getByRole("link", { name: /^Atividade/ }).click();
+    await expect(mine.filter({ hasText: "Não lida" })).toHaveCount(0);
+
     // "Marcar tudo como lido", pelo teclado, zera o trilho e as abas.
     await author.getByRole("textbox", { name: /^Mensagem para/ }).fill(`mais uma @e2e-canais-b ${stamp}c`);
     await submitMessage(author);
     const markAll = mentioned.getByRole("button", { name: "Marcar tudo como lido" });
-    await expect(mine).toHaveCount(3);
+    await expect(mine).toHaveCount(4);
     await expect(markAll).toBeEnabled();
     await markAll.press("Enter");
     await expect(markAll).toBeDisabled();
     await expect(rail.getByRole("link", { name: "Atividade", exact: true })).toBeVisible();
     await expect(mine.filter({ hasText: "Não lida" })).toHaveCount(0);
+    // Marcar tudo recolhe os alertas.
+    await expect(mentioned.getByRole("button", { name: "Abrir" })).toHaveCount(0);
     expect((await new AxeBuilder({ page: mentioned }).analyze()).violations).toEqual([]);
 
     // Apagar a mensagem leva a notificação embora, sem recarregar.
@@ -74,7 +97,7 @@ test.describe("Atividade", () => {
     await sent.getByRole("button", { name: "Mais ações" }).click();
     await author.getByRole("menuitem", { name: "Apagar" }).click();
     await author.getByRole("alertdialog").getByRole("button", { name: "Apagar" }).click();
-    await expect(mine).toHaveCount(2);
+    await expect(mine).toHaveCount(3);
 
     await Promise.all([author, mentioned].map((page) => page.context().close()));
   });

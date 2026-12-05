@@ -21,11 +21,27 @@ const quote = (id: string, trecho: string) => ({ id, autor: { id: 'p1', nome: 'A
 
 const counts = { todas: 0, mencoes: 0, diretas: 0 };
 const notification = (tipo: 'notificacao_criada' | 'notificacao_atualizada', id: string, trecho: string): ChatEvent =>
-  ({ id: 'a-1-1', momento: 'x', tipo, dados: { notificacao: { id, trecho }, nao_lidas: counts } }) as ChatEvent;
+  ({ id: 'a-1-1', momento: 'x', tipo, dados: { notificacao: { id, trecho, lida: false }, nao_lidas: counts } }) as ChatEvent;
 const removed = (id: string): ChatEvent => ({ id: 'a-1-3', momento: 'x', tipo: 'notificacao_removida', dados: { notificacao_id: id, nao_lidas: counts } }) as ChatEvent;
 const excerpts = (events: ChatEvent[]) => events.map((e) => (e.dados as { notificacao?: { trecho: string } }).notificacao?.trecho);
 
 describe('redactDeleted', () => {
+  it('notificação lida ou removida depois sai como lida na reposição', () => {
+    const at = (id: string, criada_em: string) =>
+      ({ id: 'a-1-1', momento: 'x', tipo: 'notificacao_criada', dados: { notificacao: { id, criada_em, trecho: 't', lida: false }, nao_lidas: counts } }) as ChatEvent;
+    const read = (dados: object): ChatEvent => ({ id: 'a-1-9', momento: 'x', tipo: 'notificacoes_lidas', dados: { ...dados, nao_lidas: counts } }) as ChatEvent;
+    const out = redactDeleted([
+      at('n1', '2026-01-01T10:00:00.000Z'),
+      at('n2', '2026-01-01T11:00:00.000Z'),
+      at('n3', '2026-01-01T12:00:00.000Z'),
+      at('n4', '2026-01-01T13:00:00.000Z'),
+      read({ ate: { id: 'n1', criada_em: '2026-01-01T10:00:00.000Z' } }),
+      read({ ids: ['n3'] }),
+      removed('n4'),
+    ]);
+    expect(out.slice(0, 4).map((e) => (e.dados as { notificacao: { lida: boolean } }).notificacao.lida)).toEqual([true, false, true, true]);
+  });
+
   it('notificação: o trecho velho não volta, o da removida some, e a que não mudou fica como estava', () => {
     const untouched = notification('notificacao_criada', 'n3', 'fica');
     const out = redactDeleted([

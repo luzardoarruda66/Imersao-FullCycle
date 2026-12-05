@@ -10,5 +10,8 @@ export function Toaster() {
     "--normal-text": "var(--fg)",
     "--normal-border": "var(--border)",
   } as React.CSSProperties;
-  return <Sonner position="bottom-right" closeButton style={tokens} toastOptions={{ style: { fontSize: "var(--text-body)" } }} />;
+  // O Sonner fixa a cor do texto secundário no tema claro dele, que não é o nosso.
+  return (
+    <Sonner position="bottom-right" closeButton style={tokens} toastOptions={{ style: { fontSize: "var(--text-body)" }, classNames: { description: "!text-fg-muted" } }} />
+  );
 }

@@ -99,6 +99,17 @@ test.describe("Atividade", () => {
     await author.getByRole("alertdialog").getByRole("button", { name: "Apagar" }).click();
     await expect(mine).toHaveCount(3);
 
+    // O menu do usuário liga o aviso do navegador, que pede a permissão; a escolha vale ao reabrir. O Chromium sem tela
+    // recusa a permissão de verdade, então a API é trocada por uma que a concede.
+    await mentioned.evaluate(() =>
+      Object.defineProperty(window, "Notification", { configurable: true, value: { permission: "granted", requestPermission: async () => "granted" } }),
+    );
+    await mentioned.getByRole("button", { name: /Menu do usuário/ }).click();
+    await mentioned.getByRole("menuitem", { name: /notificações do navegador/ }).click();
+    await mentioned.getByRole("button", { name: /Menu do usuário/ }).click();
+    await expect(mentioned.getByRole("menuitem", { name: "Desativar notificações do navegador" })).toBeVisible();
+    expect((await new AxeBuilder({ page: mentioned }).disableRules(["region"]).analyze()).violations).toEqual([]);
+
     await Promise.all([author, mentioned].map((page) => page.context().close()));
   });
 });

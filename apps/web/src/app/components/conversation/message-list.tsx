@@ -103,7 +103,9 @@ function MessageItem({
   onDelete,
   editing,
   onGoToMessage,
+  highlighted,
 }: {
+  highlighted: boolean;
   message: ChatMessage;
   mounted: boolean;
   currentMemberId?: string;
@@ -123,9 +125,11 @@ function MessageItem({
     <li
       id={`mensagem-${message.id}`}
       tabIndex={-1}
+      data-destacada={highlighted || undefined}
       className={cn(
         "group/message relative flex gap-3 px-4 py-1",
-        mentionsMe ? "border-l-4 border-highlight-border bg-highlight-bg" : "hover:bg-surface-subtle focus-within:bg-surface-subtle",
+        // Tom `highlighted`: a que menciona quem lê e a de destino (citação ou notificação).
+        mentionsMe || highlighted ? "border-l-4 border-highlight-border bg-highlight-bg" : "hover:bg-surface-subtle focus-within:bg-surface-subtle",
       )}
     >
       <Avatar name={author.nome} />
@@ -215,6 +219,7 @@ export function MessageList({
   onDelete,
   editing,
   onGoToMessage,
+  highlightedId,
 }: {
   messages: ChatMessage[];
   intro: React.ReactNode;
@@ -235,6 +240,8 @@ export function MessageList({
   editing?: EditingState;
   /** Clicar na citação: ir até a mensagem original. */
   onGoToMessage?: (id: string) => void;
+  /** A mensagem a que a pessoa foi levada. */
+  highlightedId?: string | null;
 }) {
   const mounted = useMounted();
   const scroller = useRef<HTMLDivElement>(null);
@@ -318,6 +325,7 @@ export function MessageList({
                         onDelete={onDelete}
                         editing={editing}
                         onGoToMessage={onGoToMessage}
+                        highlighted={message.id === highlightedId}
                       />
                     ))}
                   </ul>

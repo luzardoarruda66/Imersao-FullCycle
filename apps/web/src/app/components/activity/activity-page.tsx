@@ -6,6 +6,7 @@ import { CountBadge } from "@/app/components/ui/count-badge";
 import { EmptyState } from "@/app/components/ui/empty-state";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/app/components/ui/tabs";
 import { ACTIVITY_TABS, activityTab, unreadSuffix } from "@/lib/notifications";
+import { MarkAllRead } from "./mark-all-read";
 import { NotificationList } from "./notification-list";
 import { useUnreadNotifications } from "./use-unread-notifications";
 
@@ -19,8 +20,9 @@ export function ActivityPage() {
 
   return (
     <Tabs value={tab} onValueChange={choose} className="flex min-h-0 flex-1 flex-col">
-      <header className="flex h-header shrink-0 items-center border-b border-border px-5">
+      <header className="flex h-header shrink-0 items-center justify-between gap-2 border-b border-border px-5">
         <h1 className="text-title font-black text-fg">Atividade</h1>
+        <MarkAllRead unread={unread?.todas ?? 0} />
       </header>
       <TabsList aria-label="Filtrar a atividade">
         {ACTIVITY_TABS.map(({ value, label }) => {

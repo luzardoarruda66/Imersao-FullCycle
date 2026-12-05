@@ -8,7 +8,7 @@ import { useSWRConfig } from "swr";
 import { useUnreadNotifications } from "@/app/components/activity/use-unread-notifications";
 import { CountBadge } from "@/app/components/ui/count-badge";
 import { cn } from "@/app/utils/cn";
-import { UNREAD_NOTIFICATIONS_URL, unreadSuffix } from "@/lib/notifications";
+import { UNREAD_NOTIFICATIONS_URL, unreadSuffix, type UnreadNotifications } from "@/lib/notifications";
 import { getRealtimeClient } from "@/lib/realtime/realtime";
 
 function RailLink({ href, icon: Icon, label, active, unread = 0 }: { href: string; icon: LucideIcon; label: string; active: boolean; unread?: number }) {
@@ -45,13 +45,17 @@ export function RailNav() {
   const unread = useUnreadNotifications();
   const { mutate } = useSWRConfig();
   // O trilho está sempre na tela: é aqui que o total e as abas acompanham o tempo real, sem pedir de novo.
-  useEffect(
-    () =>
-      getRealtimeClient().subscribe("notificacao_criada", (event) => {
-        void mutate(UNREAD_NOTIFICATIONS_URL, event.dados.nao_lidas, { revalidate: false });
-      }),
-    [mutate],
-  );
+  useEffect(() => {
+    const client = getRealtimeClient();
+    const apply = (event: { dados: { nao_lidas: UnreadNotifications } }) =>
+      void mutate(UNREAD_NOTIFICATIONS_URL, event.dados.nao_lidas, { revalidate: false });
+    const offCreated = client.subscribe("notificacao_criada", apply);
+    const offRead = client.subscribe("notificacoes_lidas", apply);
+    return () => {
+      offCreated();
+      offRead();
+    };
+  }, [mutate]);
   return (
     <ul className="flex w-full flex-col gap-2 pt-4">
       <RailLink href="/" icon={House} label="Início" active={!activity} />

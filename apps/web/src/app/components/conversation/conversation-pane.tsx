@@ -9,6 +9,7 @@ import { MessageList } from "@/app/components/conversation/message-list";
 import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
 import { TypingIndicator } from "@/app/components/conversation/typing-indicator";
 import { applyDelete, applyEdit, excerptOf, mergeMessages } from "@/lib/messages";
+import { useMounted } from "@/app/utils/use-mounted";
 import { setReadingConversation } from "@/lib/open-conversation";
 import { getRealtimeClient } from "@/lib/realtime/realtime";
 import { fetchMessagePage, nextReadTarget } from "@/lib/reading";
@@ -42,6 +43,7 @@ export function ConversationPane({
   initialHasMore,
   intro,
   currentMemberId,
+  targetMessageId,
 }: {
   conversationId: string;
   placeholder: string;
@@ -49,6 +51,8 @@ export function ConversationPane({
   initialHasMore: boolean;
   intro: React.ReactNode;
   currentMemberId?: string;
+  /** A mensagem em que a conversa deve abrir (`?mensagem=`). */
+  targetMessageId?: string;
 }) {
   const [messages, setMessages] = useState(initialMessages);
   const [seen, setSeen] = useState(initialMessages);
@@ -57,6 +61,8 @@ export function ConversationPane({
   const [loadError, setLoadError] = useState(false);
   const [typers, setTypers] = useState<TypingState>({});
   const [atBottom, setAtBottom] = useState(true);
+  // A mensagem a que a pessoa foi levada (citação ou notificação): fica destacada.
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
   // A mensagem que a próxima vai citar.
   const [quote, setQuote] = useState<ChatMessage | null>(null);
   // A mensagem em edição (uma por vez), se está salvando e o erro da última tentativa.
@@ -156,7 +162,7 @@ export function ConversationPane({
     }
   }, [conversationId, loadingOlder, messages]);
 
-  // A mensagem que a pessoa pediu para ver ao clicar numa citação: rola até ela assim que está na tela (ela pode ter
+  // A mensagem que a pessoa pediu para ver (citação ou notificação): rola até ela assim que está na tela (ela pode ter
   // acabado de chegar numa página do histórico, e então o efeito abaixo a acha depois da renderização).
   const pendingScroll = useRef<string | null>(null);
   const flushScroll = useCallback(() => {
@@ -164,6 +170,7 @@ export function ConversationPane({
     const element = id ? document.getElementById(`mensagem-${id}`) : null;
     if (!element) return;
     pendingScroll.current = null;
+    setHighlightedId(id);
     element.scrollIntoView?.({ block: "center" });
     // O foco vai para a mensagem: quem usa teclado ou leitor de tela continua dali, e a barra de ações a destaca.
     element.focus({ preventScroll: true });
@@ -185,9 +192,9 @@ export function ConversationPane({
     hasMoreRef.current = hasMore;
   });
 
-  /** Vai até a mensagem citada; se ela não está carregada, carrega o histórico página a página até achá-la (ou acabar). */
+  /** Vai até a mensagem; se ela não está carregada, carrega o histórico página a página até achá-la (ou acabar). */
   const goToMessage = useCallback(
-    async (id: string) => {
+    async (id: string, notFound = "Não foi possível encontrar a mensagem citada") => {
       if (!messagesRef.current.some((m) => m.id === id)) {
         let oldest = messagesRef.current[0]?.id;
         let more = hasMoreRef.current;
@@ -214,7 +221,7 @@ export function ConversationPane({
           setLoadingOlder(false);
         }
         if (!found) {
-          toast.error("Não foi possível encontrar a mensagem citada");
+          toast.error(notFound);
           return;
         }
       }
@@ -223,6 +230,15 @@ export function ConversationPane({
     },
     [conversationId, flushScroll],
   );
+
+  // O destino da URL, uma vez por mensagem. Só depois da hidratação, que redesenha a lista com os dias e levaria o foco.
+  const mounted = useMounted();
+  const reached = useRef<string | null>(null);
+  useEffect(() => {
+    if (!mounted || !targetMessageId || reached.current === targetMessageId) return;
+    reached.current = targetMessageId;
+    void goToMessage(targetMessageId, "Essa mensagem não existe mais");
+  }, [mounted, targetMessageId, goToMessage]);
 
   // Ao sair da edição (salvar, Esc ou Cancelar), o campo some e o foco cairia no começo da página: ele vai para a
   // mensagem, de onde o teclado segue para as ações dela.
@@ -300,6 +316,7 @@ export function ConversationPane({
         onDelete={(message) => setDeleting({ message, pending: false })}
         editing={editingId ? { messageId: editingId, pending: editPending, error: editError, onSave: (text) => void saveEdit(editingId, text), onCancel: cancelEdit } : undefined}
         onGoToMessage={(id) => void goToMessage(id)}
+        highlightedId={highlightedId}
       />
       <ConfirmDialog
         open={deleting !== null}

@@ -9,17 +9,21 @@ import { conversationPath } from "@/lib/conversations";
 import { getConversation, getMembers, getMessages } from "@/server/conversations";
 import { getSessionState } from "@/server/session";
 
-export default function ConversationPage({ params }: PageProps<"/conversas/[id]">) {
+export default function ConversationPage({ params, searchParams }: PageProps<"/conversas/[id]">) {
   return (
     <Suspense fallback={<div className="flex-1" aria-busy="true" />}>
-      <Conversation params={params} />
+      <Conversation params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Conversation({ params }: { params: PageProps<"/conversas/[id]">["params"] }) {
+async function Conversation({ params, searchParams }: Pick<PageProps<"/conversas/[id]">, "params" | "searchParams">) {
   const { id } = await params;
-  const back = `/sessao-encerrada?para=${encodeURIComponent(conversationPath(id))}`;
+  // A mensagem de destino (uma notificação, por exemplo): a conversa abre nela.
+  const { mensagem } = await searchParams;
+  const target = typeof mensagem === "string" && mensagem !== "" ? mensagem : undefined;
+  const path = target ? `${conversationPath(id)}?mensagem=${encodeURIComponent(target)}` : conversationPath(id);
+  const back = `/sessao-encerrada?para=${encodeURIComponent(path)}`;
   const session = await getSessionState();
   if (session.kind === "none") redirect(back);
   if (session.kind === "unavailable") return <SessionError />;
@@ -49,6 +53,7 @@ async function Conversation({ params }: { params: PageProps<"/conversas/[id]">["
         initialMessages={messages.data.mensagens}
         initialHasMore={messages.data.tem_mais}
         currentMemberId={session.member.id}
+        targetMessageId={target}
         intro={<ConversationIntro type={detail.tipo} name={detail.nome} />}
       />
     </>

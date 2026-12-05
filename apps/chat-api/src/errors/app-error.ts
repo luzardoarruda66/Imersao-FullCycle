@@ -19,6 +19,7 @@ export const ERROR_CODES = [
   'mensagem_de_outra_pessoa',
   'prazo_encerrado',
   'mensagem_apagada',
+  'notificacao_inexistente',
   'erro_interno',
 ] as const;
 

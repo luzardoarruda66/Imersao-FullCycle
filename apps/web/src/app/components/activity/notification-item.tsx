@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { markNotificationReadAction } from "@/app/actions/notifications";
 import { Avatar } from "@/app/components/ui/avatar";
 import { cn } from "@/app/utils/cn";
 import { useMember } from "@/lib/live-profiles";
@@ -18,6 +19,10 @@ export function NotificationItem({ notification, now }: { notification: Notifica
     <li className="border-b border-border-subtle">
       <Link
         href={notificationPath(notification)}
+        // A leitura não segura a navegação; se falhar, a notificação continua não lida.
+        onClick={() => {
+          if (unread) void markNotificationReadAction(notification.id);
+        }}
         className={cn("flex items-start gap-3 px-5 py-3", unread ? "bg-highlight-bg" : "hover:bg-surface-subtle")}
       >
         <Avatar name={nome} />

@@ -63,3 +63,15 @@ export function addNotification(pages: NotificationPage[], notification: Notific
   );
   return [{ ...first, notificacoes }, ...rest];
 }
+
+/**
+ * Marca como lidas, nas páginas carregadas, as de `ids` ou as que estão em `ate` ou antes dela. Sem nada a mudar,
+ * devolve as mesmas páginas.
+ */
+export function markRead(pages: NotificationPage[], { ids, ate }: { ids?: string[]; ate?: { id: string; criada_em: string } }): NotificationPage[] {
+  const upTo = ate ? Date.parse(ate.criada_em) : 0;
+  const covered = (item: Notification) =>
+    ids?.includes(item.id) || (ate && (Date.parse(item.criada_em) < upTo || (Date.parse(item.criada_em) === upTo && item.id <= ate.id)));
+  if (!pages.some((page) => page.notificacoes.some((item) => !item.lida && covered(item)))) return pages;
+  return pages.map((page) => ({ ...page, notificacoes: page.notificacoes.map((item) => (!item.lida && covered(item) ? { ...item, lida: true } : item)) }));
+}

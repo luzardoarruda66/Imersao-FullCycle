@@ -1,7 +1,7 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { listNotificationsSchema, type ListNotificationsDto } from './notifications.schemas.js';
+import { listNotificationsSchema, readAllSchema, type ListNotificationsDto, type ReadAllDto } from './notifications.schemas.js';
 import { NotificationsService } from './notifications.service.js';
 
 @ApiTags('notificacoes')
@@ -13,6 +13,20 @@ export class NotificationsController {
   @Get('nao-lidas')
   async unread(@CurrentUser('id') personId: string) {
     return (await this.notifications.unread([personId])).get(personId);
+  }
+
+  @ApiOperation({ summary: 'Marcar tudo como lido, até a notificação mais recente que o cliente viu' })
+  @Post('leitura')
+  @HttpCode(200)
+  markAll(@Body({ schema: readAllSchema }) body: ReadAllDto, @CurrentUser('id') personId: string) {
+    return this.notifications.markAll(personId, body.ate);
+  }
+
+  @ApiOperation({ summary: 'Marcar uma notificação como lida' })
+  @Post(':id/leitura')
+  @HttpCode(200)
+  markOne(@Param('id') id: string, @CurrentUser('id') personId: string) {
+    return this.notifications.markOne(personId, id);
   }
 
   @ApiOperation({ summary: 'Uma página das notificações de quem pede, por aba, da mais recente à mais antiga' })

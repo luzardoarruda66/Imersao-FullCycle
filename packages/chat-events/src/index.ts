@@ -106,6 +106,15 @@ export const eventDataSchemas = {
   contagem_atualizada: z.object({ conversa_id: z.string().min(1) }).extend(readCountsSchema.shape),
   /** Uma notificação nova para a pessoa, com as não lidas dela já com esta. */
   notificacao_criada: z.object({ notificacao: notificationSchema, nao_lidas: unreadNotificationsSchema }),
+  /**
+   * Notificações da pessoa ficaram lidas: as de `ids`, ou todas até a de `ate` (da posição dela para trás, no "marcar
+   * tudo"). Com as não lidas que sobraram.
+   */
+  notificacoes_lidas: z.object({
+    ids: z.array(z.string().min(1)).optional(),
+    ate: z.object({ id: z.string().min(1), criada_em: z.string().min(1) }).optional(),
+    nao_lidas: unreadNotificationsSchema,
+  }),
   /** Alguém digita na conversa. Só ao vivo: não entra na reposição depois de uma queda. */
   digitando: z.object({ conversa_id: z.string().min(1), pessoa: z.object({ id: z.string().min(1), usuario: z.string().min(1) }) }),
   /** A pessoa passou a ver uma conversa (canal novo, conversa direta aberta ou convite recebido): a lista muda. */
@@ -145,6 +154,7 @@ export const chatEventSchema = z.discriminatedUnion('tipo', [
   z.object({ ...envelopeBase, tipo: z.literal('perfil_atualizado'), dados: eventDataSchemas.perfil_atualizado }),
   z.object({ ...envelopeBase, tipo: z.literal('presenca_alterada'), dados: eventDataSchemas.presenca_alterada }),
   z.object({ ...envelopeBase, tipo: z.literal('notificacao_criada'), dados: eventDataSchemas.notificacao_criada }),
+  z.object({ ...envelopeBase, tipo: z.literal('notificacoes_lidas'), dados: eventDataSchemas.notificacoes_lidas }),
 ]);
 export type ChatEvent = z.infer<typeof chatEventSchema>;
 
@@ -160,6 +170,7 @@ export const chatEventDraftSchema = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('perfil_atualizado'), dados: eventDataSchemas.perfil_atualizado }),
   z.object({ tipo: z.literal('presenca_alterada'), dados: eventDataSchemas.presenca_alterada }),
   z.object({ tipo: z.literal('notificacao_criada'), dados: eventDataSchemas.notificacao_criada }),
+  z.object({ tipo: z.literal('notificacoes_lidas'), dados: eventDataSchemas.notificacoes_lidas }),
 ]);
 export type ChatEventDraft = z.infer<typeof chatEventDraftSchema>;
 

@@ -1,9 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import type { Notification, NotificationTab, UnreadNotifications } from 'chat-events';
+import type { ChatEventDraft, Notification, NotificationTab, UnreadNotifications } from 'chat-events';
 import { DataSource, type EntityManager } from 'typeorm';
 import { v7 as uuidv7 } from 'uuid';
 import { NOTIFICATIONS_PER_PAGE } from '../config/values.js';
+import { UUID } from '../conversations/conversation-access.service.js';
 import { excerptOf } from '../conversations/excerpt.js';
 import { NotificationEntity } from '../database/entities/notification.entity.js';
 import { AppError } from '../errors/app-error.js';
@@ -105,6 +106,74 @@ export class NotificationsService {
     return new Map(personIds.map((id) => [id, counts.get(id) ?? { todas: 0, mencoes: 0, diretas: 0 }]));
   }
 
+  /**
+   * A leitura da conversa alcançou `messageId`: ficam lidas as notificações das mensagens até ela. Grava pela transação
+   * da leitura e devolve os ids, para publicar depois do commit.
+   */
+  async markReadUpToMessage(manager: EntityManager, personId: string, conversationId: string, messageId: string): Promise<string[]> {
+    const updated = await manager.query<unknown>(
+      `UPDATE notifications n SET read_at = now()
+         FROM messages m
+        WHERE n.person_id = $1 AND n.read_at IS NULL AND m.id = n.message_id AND m.conversation_id = $2
+          AND (m.created_at, m.id) <= (SELECT a.created_at, a.id FROM messages a WHERE a.id = $3)
+    RETURNING n.id`,
+      [personId, conversationId, messageId],
+    );
+    return returnedIds(updated);
+  }
+
+  /** Marca uma notificação da pessoa como lida (o clique); repetir é sucesso sem efeito. Devolve as não lidas. */
+  async markOne(personId: string, notificationId: string): Promise<UnreadNotifications> {
+    const { id } = await this.findOwn(notificationId, personId);
+    const updated = await this.dataSource.query<unknown>(
+      `UPDATE notifications SET read_at = now() WHERE id = $1 AND read_at IS NULL RETURNING id`,
+      [id],
+    );
+    if (returnedIds(updated).length > 0) await this.publishRead(personId, { ids: [id] });
+    return this.unreadOf(personId);
+  }
+
+  /**
+   * "Marcar tudo como lido": as notificações da pessoa até a de `upTo`, a mais recente que o cliente viu; a que chega
+   * durante o pedido continua não lida. Não toca o estado de leitura das conversas. Repetir é sucesso sem efeito.
+   */
+  async markAll(personId: string, upTo: string): Promise<UnreadNotifications> {
+    const anchor = await this.findOwn(upTo, personId);
+    const updated = await this.dataSource.query<unknown>(
+      `UPDATE notifications SET read_at = now()
+        WHERE person_id = $1 AND read_at IS NULL
+          AND (created_at, id) <= (SELECT a.created_at, a.id FROM notifications a WHERE a.id = $2)
+    RETURNING id`,
+      [personId, anchor.id],
+    );
+    if (returnedIds(updated).length > 0) await this.publishRead(personId, { ate: { id: anchor.id, criada_em: anchor.createdAt.toISOString() } });
+    return this.unreadOf(personId);
+  }
+
+  /** `notificacoes_lidas` para todas as abas da pessoa, depois do commit; uma falha não desfaz a leitura. */
+  async publishRead(personId: string, which: { ids?: string[]; ate?: { id: string; criada_em: string } }): Promise<void> {
+    if (which.ids?.length === 0) return;
+    try {
+      const draft: ChatEventDraft = { tipo: 'notificacoes_lidas', dados: { ...which, nao_lidas: await this.unreadOf(personId) } };
+      await this.publisher.publish(personId, draft);
+    } catch (error) {
+      this.logger.warn(`Não foi possível publicar a leitura das notificações: ${String(error)}`);
+    }
+  }
+
+  private async unreadOf(personId: string): Promise<UnreadNotifications> {
+    return (await this.unread([personId])).get(personId)!;
+  }
+
+  /** A notificação, se for da pessoa. A de outra e a que não existe respondem igual. */
+  private async findOwn(notificationId: string, personId: string): Promise<NotificationEntity> {
+    const found = UUID.test(notificationId)
+      ? await this.dataSource.getRepository(NotificationEntity).findOneBy({ id: notificationId, personId })
+      : null;
+    if (!found) throw new AppError('notificacao_inexistente', 404, 'Notificação não encontrada.');
+    return found;
+  }
+
   /** Uma página das notificações da pessoa, da mais recente à mais antiga; `before` é a âncora da página anterior. */
   async page(personId: string, tab: NotificationTab, before?: string): Promise<NotificationPage> {
     if (before !== undefined) await this.requireOwn(before, personId);
@@ -125,6 +194,12 @@ export class NotificationsService {
       throw new AppError('dados_invalidos', 400, 'Dados inválidos.', { campos: [{ campo: 'antes', mensagem: 'A âncora não é sua.' }] });
     }
   }
+}
+
+/** Os ids de um `UPDATE ... RETURNING`: o driver devolve `[linhas, quantidade]`. */
+function returnedIds(result: unknown): string[] {
+  const list = result as unknown[];
+  return ((Array.isArray(list[0]) ? list[0] : list) as { id: string }[]).map((row) => row.id);
 }
 
 interface NotificationRow {

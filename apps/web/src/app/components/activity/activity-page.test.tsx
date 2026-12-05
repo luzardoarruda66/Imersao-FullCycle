@@ -1,19 +1,29 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
+import { Activity } from "react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import { SWRConfig } from "swr";
 import type { Notification } from "@/lib/notifications";
 import { ActivityPage } from "./activity-page";
 
 const navigation = vi.hoisted(() => ({ search: "", refresh: vi.fn() }));
-const realtime = vi.hoisted(() => ({ listeners: new Set<(event: unknown) => void>() }));
+const realtime = vi.hoisted(() => ({ listeners: new Map<string, Set<(event: unknown) => void>>() }));
 vi.mock("@/lib/realtime/realtime", () => ({
   getRealtimeClient: () => ({
-    subscribe: (_type: string, listener: (event: unknown) => void) => {
-      realtime.listeners.add(listener);
-      return () => realtime.listeners.delete(listener);
+    subscribe: (type: string, listener: (event: unknown) => void) => {
+      const set = realtime.listeners.get(type) ?? new Set();
+      realtime.listeners.set(type, set.add(listener));
+      return () => set.delete(listener);
     },
   }),
 }));
+const actions = vi.hoisted(() => ({ one: vi.fn(async () => ({ ok: true })), all: vi.fn(async () => ({ ok: true })) }));
+vi.mock("@/app/actions/notifications", () => ({ markNotificationReadAction: actions.one, markAllNotificationsReadAction: actions.all }));
+vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
+const emit = (type: string, dados: unknown) =>
+  act(() => {
+    for (const listener of [...(realtime.listeners.get(type) ?? [])]) listener({ dados });
+  });
 vi.mock("next/navigation", () => ({
   usePathname: () => "/atividade",
   useSearchParams: () => new URLSearchParams(navigation.search),
@@ -53,6 +63,9 @@ describe("ActivityPage", () => {
     fetchMock.mockReset();
     unread = { todas: 0, mencoes: 0, diretas: 0 };
     realtime.listeners.clear();
+    actions.one.mockClear();
+    actions.all.mockReset().mockResolvedValue({ ok: true });
+    vi.mocked(toast.error).mockReset();
     vi.stubGlobal("fetch", (url: string) => (url.includes("nao-lidas") ? Promise.resolve(Response.json(unread)) : fetchMock(url)));
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -124,11 +137,59 @@ describe("ActivityPage", () => {
     expect(screen.getByRole("tab", { name: "Mensagens diretas" })).toHaveTextContent(/^Mensagens diretas$/);
     await screen.findByText("trecho 1");
     const calls = listCalls().length;
-    act(() => {
-      for (const listener of [...realtime.listeners]) listener({ dados: { notificacao: notification("2"), nao_lidas: unread } });
-    });
+    emit("notificacao_criada", { notificacao: notification("2"), nao_lidas: unread });
     await waitFor(() => expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("trecho 2"));
     expect(listCalls()).toHaveLength(calls);
+  });
+
+  it("o clique marca só a não lida, e o evento de leitura vale na lista", async () => {
+    fetchMock.mockImplementation(async () => reply([notification("1"), notification("2", { lida: true })]));
+    open();
+    const [first, second] = await screen.findAllByRole("link");
+    for (const link of [first!, second!]) link.addEventListener("click", (event) => event.preventDefault());
+    await userEvent.click(second!);
+    expect(actions.one).not.toHaveBeenCalled();
+    await userEvent.click(first!);
+    expect(actions.one).toHaveBeenCalledWith("1");
+    emit("notificacoes_lidas", { ids: ["1"], nao_lidas: unread });
+    await waitFor(() => expect(screen.getAllByRole("listitem")[0]).not.toHaveTextContent("Não lida"));
+  });
+
+  it("Marcar tudo como lido: desabilitado sem não lidas; com elas, vai até a mais recente; a falha avisa", async () => {
+    fetchMock.mockImplementation(async () => reply([notification("9"), notification("8")]));
+    const first = open();
+    await screen.findByText("trecho 9");
+    expect(screen.getByRole("button", { name: "Marcar tudo como lido" })).toBeDisabled();
+    first.unmount();
+    unread = { todas: 2, mencoes: 2, diretas: 0 };
+    open();
+    const button = screen.getByRole("button", { name: "Marcar tudo como lido" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await userEvent.click(button);
+    await waitFor(() => expect(actions.all).toHaveBeenCalledWith("9"));
+    expect(toast.error).not.toHaveBeenCalled();
+    actions.all.mockResolvedValue({ ok: false });
+    await userEvent.click(button);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+  });
+
+  it("reexibida logo depois de escondida, a lista é relida", async () => {
+    fetchMock.mockImplementation(async () => reply([notification("1")]));
+    const cache = new Map();
+    // Sem `dedupingInterval` aqui: vale o da própria lista.
+    const tree = (mode: "visible" | "hidden") => (
+      <SWRConfig value={{ provider: () => cache }}>
+        <Activity mode={mode}>
+          <ActivityPage />
+        </Activity>
+      </SWRConfig>
+    );
+    const view = render(tree("visible"));
+    await screen.findByText("trecho 1");
+    view.rerender(tree("hidden"));
+    fetchMock.mockImplementation(async () => reply([notification("1", { lida: true })]));
+    view.rerender(tree("visible"));
+    await waitFor(() => expect(screen.getByRole("listitem")).not.toHaveTextContent("Não lida"));
   });
 
   it("com a sessão encerrada, relê a casca", async () => {

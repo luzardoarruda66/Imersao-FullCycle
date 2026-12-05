@@ -339,11 +339,12 @@ export class MessagesService {
   /**
    * Registra a leitura até a mensagem `messageId`. A posição só avança: uma igual ou anterior à gravada não muda
    * nada e não publica evento. Quando avança, a mesma transação grava a posição e recalcula `nao_lidas` como o
-   * número de mensagens de outras pessoas depois dela (LLD, "Concorrência e idempotência").
+   * número de mensagens de outras pessoas depois dela (LLD, "Concorrência e idempotência"). As notificações das
+   * mensagens até a posição pedida ficam lidas na mesma transação.
    */
   async markRead(conversationId: string, personId: string, messageId: string): Promise<ReadCounts> {
     const conversation = await this.access.requireAccess(conversationId, personId);
-    const { counts, advanced } = await this.dataSource.transaction(async (manager) => {
+    const { counts, advanced, read } = await this.dataSource.transaction(async (manager) => {
       await this.requireMessageOf(manager, conversation.id, messageId, 'mensagem_id');
       await manager.query(
         `INSERT INTO conversation_read_states (conversation_id, person_id) VALUES ($1, $2)
@@ -377,14 +378,16 @@ export class MessagesService {
       );
       // O driver devolve `[linhas, quantidade]` no UPDATE ... RETURNING.
       const rows = (Array.isArray(updated[0]) ? updated[0] : updated) as CountRow[];
-      if (rows.length > 0) return { counts: toCounts(rows[0]!), advanced: true };
+      const read = await this.notifications.markReadUpToMessage(manager, personId, conversation.id, messageId);
+      if (rows.length > 0) return { counts: toCounts(rows[0]!), advanced: true, read };
       const [current] = await manager.query<CountRow[]>(
         `SELECT person_id, unread_count, mention_count FROM conversation_read_states WHERE conversation_id = $1 AND person_id = $2`,
         [conversation.id, personId],
       );
-      return { counts: toCounts(current!), advanced: false };
+      return { counts: toCounts(current!), advanced: false, read };
     });
     if (advanced) await this.events.readCountsChanged(personId, conversation.id, counts);
+    await this.notifications.publishRead(personId, { ids: read });
     return counts;
   }
 

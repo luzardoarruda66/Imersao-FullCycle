@@ -39,9 +39,34 @@ test.describe("Atividade", () => {
     expect((await new AxeBuilder({ page: mentioned }).analyze()).violations).toEqual([]);
 
     await mentioned.getByRole("tab", { name: /^Todas/ }).click();
+    // A leitura da conversa é registrada depois de uma espera curta: sair antes dela não lê nada.
+    const conversationRead = mentioned.waitForResponse(
+      (response) => response.url().includes("/conversas/") && response.request().method() === "POST" && "next-action" in response.request().headers(),
+    );
     await item.press("Enter");
     await expect(mentioned).toHaveURL(/\/conversas\/[0-9a-f-]+\?mensagem=/);
     await expect(mentioned.getByRole("heading", { level: 1, name: channel })).toBeVisible();
+    // A conversa abre na mensagem, destacada e com o foco.
+    await expect(mentioned.getByRole("main").getByRole("listitem").filter({ hasText: `oi @e2e-canais-b ${stamp}` }).first()).toBeFocused();
+
+    // Clicada e lida a conversa, nenhuma das duas continua não lida.
+    await conversationRead;
+    await rail.getByRole("link", { name: /^Atividade/ }).click();
+    const mine = mentioned.getByRole("list", { name: "Notificações" }).getByRole("link", { name: new RegExp(stamp) });
+    await expect(mine).toHaveCount(2);
+    await expect(mine.filter({ hasText: "Não lida" })).toHaveCount(0);
+
+    // "Marcar tudo como lido", pelo teclado, zera o trilho e as abas.
+    await author.getByRole("textbox", { name: /^Mensagem para/ }).fill(`mais uma @e2e-canais-b ${stamp}c`);
+    await submitMessage(author);
+    const markAll = mentioned.getByRole("button", { name: "Marcar tudo como lido" });
+    await expect(mine).toHaveCount(3);
+    await expect(markAll).toBeEnabled();
+    await markAll.press("Enter");
+    await expect(markAll).toBeDisabled();
+    await expect(rail.getByRole("link", { name: "Atividade", exact: true })).toBeVisible();
+    await expect(mine.filter({ hasText: "Não lida" })).toHaveCount(0);
+    expect((await new AxeBuilder({ page: mentioned }).analyze()).violations).toEqual([]);
 
     await Promise.all([author, mentioned].map((page) => page.context().close()));
   });

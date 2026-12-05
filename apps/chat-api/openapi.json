@@ -766,6 +766,65 @@
         ]
       }
     },
+    "/v1/notificacoes/leitura": {
+      "post": {
+        "operationId": "NotificationsController_markAll",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ate": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "ate"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Marcar tudo como lido, até a notificação mais recente que o cliente viu",
+        "tags": [
+          "notificacoes"
+        ]
+      }
+    },
+    "/v1/notificacoes/{id}/leitura": {
+      "post": {
+        "operationId": "NotificationsController_markOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Marcar uma notificação como lida",
+        "tags": [
+          "notificacoes"
+        ]
+      }
+    },
     "/v1/notificacoes": {
       "get": {
         "operationId": "NotificationsController_list",
@@ -923,6 +982,7 @@
           "mensagem_de_outra_pessoa",
           "prazo_encerrado",
           "mensagem_apagada",
+          "notificacao_inexistente",
           "erro_interno"
         ]
       },

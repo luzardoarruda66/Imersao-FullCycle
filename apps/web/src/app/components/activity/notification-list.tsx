@@ -7,7 +7,7 @@ import useSWRInfinite from "swr/infinite";
 import { Button } from "@/app/components/ui/button";
 import { EmptyState } from "@/app/components/ui/empty-state";
 import { Skeleton } from "@/app/components/ui/skeleton";
-import { addNotification, belongsTo, notificationsUrl, type NotificationPage, type NotificationTab } from "@/lib/notifications";
+import { addNotification, belongsTo, markRead, notificationsUrl, type NotificationPage, type NotificationTab } from "@/lib/notifications";
 import { getRealtimeClient } from "@/lib/realtime/realtime";
 import { fetchJson, SessionEndedError } from "./fetch-json";
 import { NotificationItem } from "./notification-item";
@@ -17,16 +17,6 @@ const EMPTY: Record<NotificationTab, { icon: LucideIcon; description: string }> 
   mencoes: { icon: AtSign, description: "Quando alguém mencionar você com @, a mensagem aparece aqui." },
   diretas: { icon: MessageSquare, description: "Novas mensagens diretas aparecem aqui." },
 };
-
-/** O relógio dos "há 5 min", que anda a cada minuto. */
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
 
 function ListSkeleton() {
   return (
@@ -45,6 +35,16 @@ function ListSkeleton() {
   );
 }
 
+/** O relógio dos "há 5 min", que anda a cada minuto. */
+function useNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
 /** A lista de uma aba, por páginas ancoradas na última carregada: mais itens chegam ao rolar até o fim ou pelo botão. */
 export function NotificationList({ tab }: { tab: NotificationTab }) {
   const router = useRouter();
@@ -58,6 +58,8 @@ export function NotificationList({ tab }: { tab: NotificationTab }) {
     fetchJson<NotificationPage>,
     {
       revalidateOnFocus: false,
+      // Os eventos que passam com a lista fora da tela não a alcançam: voltar a ela relê, mesmo logo depois da última leitura.
+      dedupingInterval: 0,
       shouldRetryOnError: false,
       onError: (failure) => {
         // A sessão não vale mais: o BFF já apagou o cookie; reler a casca leva a "Entrar" (LLD, seção 8).
@@ -66,18 +68,23 @@ export function NotificationList({ tab }: { tab: NotificationTab }) {
     },
   );
 
-  // A notificação nova entra na lista sem pedir de novo; com a primeira leitura ainda a caminho, ela é refeita.
-  useEffect(
-    () =>
-      getRealtimeClient().subscribe("notificacao_criada", (event) => {
-        const { notificacao } = event.dados;
-        if (!belongsTo(tab, notificacao)) return;
-        void mutate((pages) => pages && addNotification(pages, notificacao), { revalidate: false }).then((pages) => {
-          if (!pages) void mutate();
-        });
-      }),
-    [tab, mutate],
-  );
+  // A notificação nova e a leitura entram na lista sem pedir de novo; com a primeira leitura ainda a caminho, ela é refeita.
+  useEffect(() => {
+    const apply = (change: (pages: NotificationPage[]) => NotificationPage[]) =>
+      void mutate((pages) => pages && change(pages), { revalidate: false }).then((pages) => {
+        if (!pages) void mutate();
+      });
+    const client = getRealtimeClient();
+    const offCreated = client.subscribe("notificacao_criada", (event) => {
+      const { notificacao } = event.dados;
+      if (belongsTo(tab, notificacao)) apply((pages) => addNotification(pages, notificacao));
+    });
+    const offRead = client.subscribe("notificacoes_lidas", (event) => apply((pages) => markRead(pages, event.dados)));
+    return () => {
+      offCreated();
+      offRead();
+    };
+  }, [tab, mutate]);
 
   const items = data?.flatMap((page) => page.notificacoes) ?? [];
   const hasMore = data?.at(-1)?.tem_mais ?? false;

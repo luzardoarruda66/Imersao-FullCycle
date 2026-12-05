@@ -45,7 +45,7 @@ export function UserMenu({ profile: read, markedAway = false }: { profile: Perso
           <PresenceAvatar personId={read.id} name={name} presence={read.presenca} backdrop="chrome" />
           <span className="sr-only">Menu do usuário, {name}</span>
         </DropdownMenuTrigger>
-        <DropdownMenuContent side="right" align="end" className="w-60">
+        <DropdownMenuContent side="right" align="end" className="w-72">
           <DropdownMenuLabel className="flex items-center gap-3 py-1">
             <Avatar name={name} />
             <span className="flex min-w-0 flex-col">

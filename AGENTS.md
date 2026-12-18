@@ -98,6 +98,10 @@ Na conexão entre serviços (banco, storage), seja em variável de ambiente, arq
 
 **Exceção:** quando o processo fala com algo que roda no mesmo contêiner, o endereço é `127.0.0.1`. É o caso do healthcheck de um serviço, que confere o próprio contêiner, e de um teste que abre um servidor temporário no contêiner onde roda.
 
+## Agentes e Google ADK
+
+**Sempre que a tarefa envolver agentes ou o `apps/agents`, leia antes o `apps/agents/AGENTS.md` e consulte a documentação do ADK pelo MCP `adk-docs`**, seja para planejar, seja para escrever código. O `apps/agents/AGENTS.md` diz como consultar o MCP e quais skills carregar.
+
 ## Design e Figma
 
 O Figma é a ferramenta de design do projeto, acessada pelo servidor MCP do plugin `figma`.

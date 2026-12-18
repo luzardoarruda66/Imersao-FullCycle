@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Protege a `main` no GitHub (spec da FD-08): merge só por PR e com as quatro conferências verdes, inclusive para
+# Protege a `main` no GitHub (spec da FD-08): merge só por PR e com as cinco conferências verdes, inclusive para
 # administradores, sem exigir revisão aprovada. Os nomes são os dos jobs de `.github/workflows/ci.yml`.
 # Para desfazer: gh api -X DELETE repos/{owner}/{repo}/branches/main/protection
 set -euo pipefail
@@ -12,6 +12,7 @@ gh api -X PUT 'repos/{owner}/{repo}/branches/main/protection' --input - <<'JSON'
       { "context": "chat-events", "app_id": 15368 },
       { "context": "chat-api", "app_id": 15368 },
       { "context": "web", "app_id": 15368 },
+      { "context": "agents", "app_id": 15368 },
       { "context": "navegador", "app_id": 15368 }
     ]
   },

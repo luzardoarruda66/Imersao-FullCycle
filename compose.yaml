@@ -65,6 +65,26 @@ services:
       chat-api:
         condition: service_started
 
+  # Serviço de agentes (Python + ADK). O venv fica dentro do contêiner, e o cache do uv no volume `uv-cache`.
+  agents:
+    build:
+      context: ./apps/agents
+      dockerfile: Dockerfile.dev
+    working_dir: /workspace/apps/agents
+    volumes:
+      - .:/workspace
+      - uv-cache:/home/app/.cache/uv
+    environment:
+      # Onde o agente grava como bot (ADR 0010), pelo nome do serviço (AGENTS.md da raiz, "Rede entre serviços").
+      CHAT_API_URL: http://chat-api:3001
+    ports:
+      - "3002:3002"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   # Testes de navegador: imagem oficial do Playwright, fora da subida padrão (`scripts/e2e.sh`).
   e2e:
     image: mcr.microsoft.com/playwright:v1.65.1-noble
@@ -113,3 +133,4 @@ services:
 volumes:
   postgres-data:
   s3-data:
+  uv-cache:

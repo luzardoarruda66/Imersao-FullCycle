@@ -1,6 +1,6 @@
 # LLD — Full Cycle Chat
 
-2026-12-05 · Luiz Carlos · Status: rascunho · HLD: [hld.md](hld.md)
+2026-12-18 · Luiz Carlos · Status: rascunho · HLD: [hld.md](hld.md)
 
 **Onde mora cada fato**
 
@@ -12,14 +12,14 @@
 | Vocabulário | [GLOSSARY.md](../GLOSSARY.md), na raiz |
 | Linguagem visual (cores, componentes, microtexto) | [Figma](https://www.figma.com/design/GXeHfkmxrSH9mGMHTweQSP/slack--Copy-) |
 | Contrato REST da API do chat | `apps/chat-api/openapi.json`, gerado pelo `@nestjs/swagger` (`pnpm openapi`); o teste E2E falha quando ele fica velho |
-| Contrato REST do Serviço de agentes | `apps/agents/openapi.json`, gerado pelo FastAPI (planejado) |
+| Contrato REST do Serviço de agentes | `apps/agents/openapi.json`, gerado pelo FastAPI (`uv run openapi`); o teste falha quando ele fica velho |
 | Catálogo de códigos de erro | Os snapshots OpenAPI, como enum na resposta de erro de cada rota (`apps/chat-api`: existe; os outros projetos, planejado) |
 | Eventos do WebSocket | Schemas Zod e tipos em `packages/chat-events/` (`diagnostico`, `mensagem_criada`, `conversa_visivel`, `pronto` e `perdido` existem, `contagem_atualizada` e `digitando` existem, `mensagem_editada` e `mensagem_apagada` existem, `notificacao_criada`, `notificacao_atualizada`, `notificacao_removida` e `notificacoes_lidas` existem; os outros, com as funcionalidades que os emitem) |
 | Schema do Banco do chat | `apps/chat-api/migrations/`, migrações do TypeORM |
 | Schema do Banco dos agentes | A definir |
 | Schema do Banco de negócio | Script de carga em `apps/agents/scripts/` (planejado) |
-| Schema das variáveis de ambiente | `apps/chat-api/src/config/env.ts` e `apps/web/src/server/config.ts` (Zod), com `apps/chat-api/.env.example`; os outros projetos, a definir |
-| Práticas e comandos | `apps/*/AGENTS.md`, um por app (`web` e `chat-api` existem; `agents` planejado), apontados pelo `AGENTS.md` da raiz (planejado); as regras de framework ficam em `.claude/rules/`, apontadas por esses arquivos |
+| Schema das variáveis de ambiente | `apps/chat-api/src/config/env.ts` e `apps/web/src/server/config.ts` (Zod), com `apps/chat-api/.env.example`; `apps/agents/src/agents_service/config.py` (pydantic-settings), com `apps/agents/.env.example` |
+| Práticas e comandos | `apps/*/AGENTS.md`, um por app (`web`, `chat-api` e `agents`), apontados pelo `AGENTS.md` da raiz; as regras de framework ficam em `.claude/rules/`, apontadas por esses arquivos |
 
 Os snapshots OpenAPI ficam gravados no repositório, e a CI falha quando o código muda o contrato
 sem atualizar o snapshot.
@@ -38,8 +38,10 @@ apps/
   chat-api/       API do chat (NestJS): REST, WebSocket e o comando   existe
                   de contas e permissões (HLD, seção 2)
     migrations/   migrações do Banco do chat                          existe
-  agents/         Serviço de agentes e Worker (Python + ADK),         planejada
-                  dois processos do mesmo projeto
+  agents/         Serviço de agentes e Worker (Python + ADK),         existe (o Worker,
+                  dois processos do mesmo projeto                     planejado)
+    src/agents_service/
+      agents/     um subpacote por agente do ADK (seção 2)            existe, sem agentes
     scripts/      script de carga do Banco de negócio                 planejada
 packages/
   chat-events/    schemas e tipos dos eventos do WebSocket, usados    existe
@@ -68,7 +70,8 @@ docs/             HLD, LLD, ADRs, brief
 | Geração do PDF | A definir | — |
 | Acesso ao Banco dos agentes e migrações | A definir | — |
 | Validação de entrada e das variáveis de ambiente, nos projetos TypeScript | Zod | Standard Schema: o mesmo tipo de schema no pipe do Nest, no `ConfigModule` e nas Server Actions do `web` |
-| Validação das variáveis de ambiente, no projeto Python | A definir | — |
+| Validação das variáveis de ambiente, no projeto Python | pydantic-settings | Padrão do ecossistema FastAPI: um `BaseSettings` tipado, validado pelo Pydantic que o FastAPI já usa |
+| Lint, formatação, tipos e testes do projeto Python | ruff, mypy (estrito) e pytest com pytest-asyncio | A definir |
 | Parser da conferência de somente leitura | A definir | — |
 | Log estruturado | A definir | — |
 | Testes de navegador | Playwright | A imagem oficial roda num contêiner próprio, sem instalar navegador nas imagens das apps (seção "Ambiente de desenvolvimento") |
@@ -77,8 +80,11 @@ docs/             HLD, LLD, ADRs, brief
 ## 2. Componentes e dependências
 
 Os tipos de peça de cada aplicação, o que cada tipo pode chamar e o diagrama das dependências
-permitidas estão a definir, assim como os módulos de domínio da API do chat, do projeto `agents`
-e do projeto `web`. O que já vale vem do HLD: o BFF dispara o agente
+permitidas estão a definir, assim como os módulos de domínio da API do chat e do projeto `web`.
+No projeto `agents`, cada agente é um subpacote de `src/agents_service/agents/`
+([ADR 0008](adr/0008-agentes-como-modulos.md)), com tudo o que é só dele; a estrutura interna
+está em `.claude/rules/adk.md`. O código usado por mais de um agente fica fora de `agents/`, em
+módulos irmãos dentro de `agents_service/`. O que já vale vem do HLD: o BFF dispara o agente
 ([ADR 0009](adr/0009-bff-dispara-agente.md)), o agente grava pela API do chat como bot
 ([ADR 0010](adr/0010-agente-grava-como-bot.md)) e o Worker nunca chama o modelo (HLD, seção 5).
 
@@ -283,7 +289,8 @@ a lista completa do que nunca vai para o log estão a definir.
 - Cada projeto tem um `.env.example` gravado no repositório, com todas as variáveis e valores
   falsos; o `.env` real fica no `.gitignore`.
 - A validação usa o Zod nos projetos TypeScript (no `ConfigModule.forRoot({ validate })` da API
-  do chat e no módulo `server-only` de configuração do `web`); no projeto Python está a definir. A
+  do chat e no módulo `server-only` de configuração do `web`); no projeto `agents`, o pydantic-settings,
+  num `BaseSettings` lido no `lifespan` da app. A
   lista das variáveis fica em "Valores e configuração".
 
 ## 4. Dados
@@ -603,7 +610,7 @@ identificador), e o `conversa_visivel` faz o `web` reler a lateral.
 
 **Variáveis de ambiente**
 
-A lista, o tipo e o padrão de cada variável da API do chat e do `web` estão nos schemas Zod apontados em "Onde mora cada fato". O que cada contêiner recebe está no HLD, seção 8, "Configuração e segredos".
+A lista, o tipo e o padrão de cada variável da API do chat, do `web` e do Serviço de agentes estão nos schemas apontados em "Onde mora cada fato". O que cada contêiner recebe está no HLD, seção 8, "Configuração e segredos".
 
 ## 10. Ambiente de desenvolvimento
 
@@ -612,18 +619,21 @@ O que substitui cada serviço de produção está no HLD, seção 9, "Implantaç
 
 - **Serviços presentes:** `web`, `chat-api`, Postgres, o substituto do S3 (SeaweedFS) o `e2e` (atrás do `profile` `e2e`), o `chat-events` e o Redis, que entra com a FD-03
   para os eventos de reconexão: a `chat-api` exige `REDIS_URL` para subir e só sobe depois de o
-  Redis estar saudável. O Serviço de agentes e o Worker entram com o projeto `agents`, que passa a
-  usar o mesmo Redis. O `chat-events` compila o pacote de eventos para `dist/` e o vigia com o `tsc --watch`;
+  Redis estar saudável. O Serviço de agentes (`agents`) sobe com o projeto `agents`; o Worker entra
+  com a FD-05, e os dois passam a usar o mesmo Redis. O `chat-events` compila o pacote de eventos para `dist/` e o vigia com o `tsc --watch`;
   `chat-api` e `web` só sobem depois de o primeiro `dist` existir, e leem o `dist` pelo hard link do `file:`,
   que o `tsc` reescreve no lugar. Um arquivo novo no pacote não ganha o link e pede reinstalar nos dois projetos.
 - **Contêiner das apps:** a imagem não guarda dependências. O repositório inteiro é montado em
   `/workspace`, e o contêiner, ao subir, roda `pnpm install` e fica de pé sem iniciar a app; o
   servidor de desenvolvimento é iniciado à mão, dentro dele. O `node_modules` fica na pasta do
   host, e só o contêiner instala ou adiciona dependências: rodar o pnpm também no host faz os
-  dois lados disputarem a mesma pasta.
+  dois lados disputarem a mesma pasta. No `agents`, o contêiner roda `uv sync`, e o venv fica
+  dentro do contêiner, fora da pasta montada, com o cache do uv num volume: o venv aponta para o
+  Python da imagem, que não existe no host. O contêiner roda com o uid 1000, como o `node` das
+  outras imagens, para o que ele grava na pasta montada continuar do usuário do host.
 - **Testes:** os testes E2E da API do chat usam um banco `chat_test`, que o setup dos testes
   cria e migra. Os testes unitários e de componente do `web` rodam no próprio contêiner `web`,
-  sem navegador. A CI repete essas conferências a cada PR (`AGENTS.md` da raiz, "CI"). Os testes de navegador rodam num serviço `e2e` do Compose, com a imagem oficial
+  sem navegador. Os testes do `agents` rodam no próprio contêiner, sem outro serviço. A CI repete essas conferências a cada PR (`AGENTS.md` da raiz, "CI"). Os testes de navegador rodam num serviço `e2e` do Compose, com a imagem oficial
   do Playwright, atrás de um `profile` para não subir por padrão; `scripts/e2e.sh` cria as contas de teste com o comando `contas`, roda a suíte e, num segundo passo, para a `chat-api` para provar a porta "Erro de sessão".
 - **Bancos e usuários:** uma instância de Postgres com os três bancos, criados na primeira subida
   por `docker/postgres/init.sql`.
@@ -665,18 +675,16 @@ As decisões que mudam o desenho estão no HLD, seção 10.
 - [ ] Biblioteca do PDF (WeasyPrint, ReportLab ou fpdf2).
 - [ ] Acesso ao Banco dos agentes e migrações (SQLAlchemy com Alembic, ou SQL cru); com ela, o
       dono do schema desse banco.
-- [ ] Biblioteca de validação das variáveis no projeto Python (pydantic-settings ou outra); o dono
-      do schema das variáveis.
 - [ ] Parser da conferência de somente leitura (pglast ou sqlglot).
 - [ ] Biblioteca de log estruturado (pino e structlog, ou o logger de cada framework).
-- [ ] Porquê das escolhas sem motivo registrado: App Router, SWR, FastAPI próprio, uv; ADRs 0017,
-      0018, 0019, 0021 e 0022.
+- [ ] Porquê das escolhas sem motivo registrado: App Router, SWR, FastAPI próprio, uv, ruff, mypy e
+      pytest; ADRs 0017, 0018, 0019, 0021 e 0022.
 
 **Componentes**
 
 - [ ] Tipos de peça e dependências permitidas na API do chat, no Serviço de agentes e no Worker, e
       no `web`, com o diagrama.
-- [ ] Módulos de domínio dos três projetos.
+- [ ] Módulos de domínio da API do chat e do `web`.
 
 **Conceitos transversais**
 

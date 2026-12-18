@@ -1,0 +1,17 @@
+FROM python:3.15-slim
+
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /usr/local/bin/
+
+# Mesmo uid do `node` nas imagens das outras apps: o que o contêiner grava na pasta montada continua do usuário da máquina.
+RUN useradd --create-home --uid 1000 app && mkdir -p /home/app/.cache/uv && chown -R app:app /home/app
+
+# O venv fica dentro do contêiner, fora da pasta montada (apps/agents/AGENTS.md); o cache do uv fica num volume.
+ENV UV_PROJECT_ENVIRONMENT=/home/app/.venv \
+    UV_CACHE_DIR=/home/app/.cache/uv \
+    UV_LINK_MODE=copy \
+    PYTHONUNBUFFERED=1
+
+USER app
+WORKDIR /workspace
+
+CMD ["sh", "-c", "uv sync && tail -f /dev/null"]

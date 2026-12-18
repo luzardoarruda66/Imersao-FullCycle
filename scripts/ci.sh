@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# As conferências da CI (spec da FD-08), nos contêineres do Compose. Uso: ./scripts/ci.sh <chat-events|chat-api|web|navegador>
+# As conferências da CI (spec da FD-08), nos contêineres do Compose. Uso: ./scripts/ci.sh <chat-events|chat-api|web|agents|navegador>
 # Na máquina, use com o ambiente parado ou ocioso: o build do `web` reescreve o `.next` do servidor de desenvolvimento.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -34,6 +34,11 @@ case "${1:-}" in
     # O build vem antes dos tipos: é ele que gera os tipos das rotas.
     run web 'pnpm install --frozen-lockfile; pnpm lint; pnpm build; pnpm typecheck; pnpm test'
     ;;
+  agents)
+    $COMPOSE build agents
+    # `--locked` falha se o `uv.lock` não bate com o `pyproject.toml`; o teste do snapshot confere o `openapi.json`.
+    run agents 'uv sync --locked; uv run ruff format --check; uv run ruff check; uv run mypy; uv run pytest'
+    ;;
   navegador)
     $COMPOSE up -d --build --wait chat-events postgres redis
     $COMPOSE build chat-api web
@@ -52,7 +57,7 @@ case "${1:-}" in
     ./scripts/e2e.sh
     ;;
   *)
-    echo "uso: $0 <chat-events|chat-api|web|navegador>" >&2
+    echo "uso: $0 <chat-events|chat-api|web|agents|navegador>" >&2
     exit 2
     ;;
 esac

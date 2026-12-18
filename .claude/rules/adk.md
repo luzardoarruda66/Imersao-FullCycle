@@ -5,7 +5,7 @@ paths:
 
 # Google ADK e FastAPI no Serviço de agentes
 
-Regras de framework tiradas da documentação do ADK (adk.dev, pelo MCP `adk-docs`) e da skill `google-agents-cli-adk-code`, complementando o `apps/agents/AGENTS.md`. As decisões do produto ficam no `docs/lld.md`; aqui fica só como o ADK e o FastAPI as implementam. Um item que o LLD marca "a definir" continua aberto: a regra diz como o ADK faz, não escolhe por ele. Antes de usar uma API do ADK, confira na documentação: a versão do projeto (2.x) é mais nova que a maior parte do que se sabe dele.
+Regras de framework tiradas da documentação do ADK (adk.dev, pelo MCP `adk-docs`) e da skill `google-agents-cli-adk-code`, complementando o `apps/agents/AGENTS.md`. As decisões do produto ficam no `docs/lld.md`; aqui fica só como o ADK e o FastAPI as implementam. Um item que o LLD marca "a definir" continua aberto: a regra diz como o ADK faz, não escolhe por ele.
 
 ## Um agente, uma pasta
 

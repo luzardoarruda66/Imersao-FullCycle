@@ -33,6 +33,8 @@ Testes de navegador (Playwright), a partir da raiz, com `web` e `chat-api` de p�
 
 O script cria as contas de teste pelo comando `contas`, roda o serviço `e2e` do Compose e, num segundo passo, para a `chat-api` para provar a porta "Erro de sessão".
 
+Antes da suíte, ele reinicia o `agents` em modo de teste, com o modelo falso no lugar do provedor (log em `.ci-logs/agents.log`), e no fim o devolve ao servidor de desenvolvimento. Não o rode com outra coisa em andamento no contêiner `agents`, que o reinício a encerra.
+
 ## Práticas de código
 
 As regras de framework do Next.js 16.4 (Cache Components, Partial Prefetching, proxy, BFF,

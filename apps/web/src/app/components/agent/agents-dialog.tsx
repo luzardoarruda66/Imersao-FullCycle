@@ -1,5 +1,6 @@
 "use client";
 
+import { Bot } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -133,7 +134,7 @@ function AgentsDialogContent({ memberId, sessionAdmin }: { memberId: string; ses
       </div>
     );
   } else if (list.agentes.length === 0) {
-    body = <EmptyState compact title="Nenhum agente disponível" description="Quando o administrador publicar agentes, eles aparecem aqui para conectar." />;
+    body = <EmptyState compact icon={Bot} title="Nenhum agente disponível" description="Quando o administrador publicar agentes, eles aparecem aqui para conectar." />;
   } else {
     const anyConnected = list.agentes.some((agent) => agent.conectado);
     body = (

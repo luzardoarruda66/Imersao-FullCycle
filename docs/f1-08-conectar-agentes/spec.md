@@ -252,8 +252,8 @@ aviso de teto são das F1-09 a F1-13 e não entram.
 2. **Lista e conexão:** `GET /v1/agentes`, `PUT /v1/agentes/:id/conexao` e `agente_atualizado`; a
    seção Agentes da lateral e os diálogos; descrição e texto do "Desconectar" no Figma.
 3. **Pedido na mensagem:** extração com bots, menção de bot, pedido e estados com validade;
-   `pedidos` e `agentes_desconectados` no envio; `mencionaveis` com agentes; o aviso do H6, com o
-   frame novo.
+   `pedidos` e `agentes_desconectados` no envio; `mencionaveis` com agentes, e a lista de `@`
+   atualizada pelo `agente_atualizado`; o aviso do H6, com o frame novo.
 4. **Atendimento:** `POST /v1/pedidos` com a credencial de serviço e o limite; disparo e recusa no
    BFF; o agente com `LiteLlm` e o modelo falso; a resposta como bot; o teto de custo; os erros ao
    lado da mensagem.
@@ -263,8 +263,9 @@ aviso de teto são das F1-09 a F1-13 e não entram.
 7. **Fechamento:** Playwright de ponta a ponta, avaliação dos 20 casos contra o Gemini, documentos e
    roadmap.
 
-Depois da 1, a 2 e a 3 andam em paralelo; a 4 depende da 3; a 5, da 4; a 6, da 2 e da 4; a 7, de
-todas.
+A 2 depende da 1; a 3, da 2, porque o aviso do H6 usa os administradores do `GET /api/agentes` e a
+lista de `@` ouve o `agente_atualizado`, que a 2 cria; a 4, da 3; a 5, da 4; a 6, da 2 e da 4; a 7,
+de todas.
 
 **Documentos.** Neste PR: a spec; os ADRs 0026 e 0027, com o 0008 e o 0009 substituídos; HLD
 (seções 5, 6.3, 7, 8 e Decisões), pela skill `hld`; LLD, pela skill `lld`, com as decisões como

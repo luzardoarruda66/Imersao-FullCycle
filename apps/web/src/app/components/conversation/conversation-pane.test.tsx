@@ -511,7 +511,7 @@ describe("ConversationPane", () => {
     it("cancela as inscrições ao sair da conversa", () => {
       const { unmount } = render(pane([]));
       unmount();
-      expect(unsubscribe).toHaveBeenCalledTimes(4);
+      expect(unsubscribe).toHaveBeenCalledTimes(5);
     });
   });
 

@@ -52,6 +52,7 @@ async function Conversation({ params, searchParams }: Pick<PageProps<"/conversas
         placeholder={detail.tipo === "direta" ? `Mensagem para ${detail.nome}` : `Mensagem para #${detail.nome}`}
         initialMessages={messages.data.mensagens}
         initialHasMore={messages.data.tem_mais}
+        initialResponding={detail.agentes_respondendo}
         currentMemberId={session.member.id}
         targetMessageId={target}
         intro={<ConversationIntro type={detail.tipo} name={detail.nome} />}

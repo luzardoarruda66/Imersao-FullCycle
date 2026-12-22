@@ -1,4 +1,5 @@
 import type { Presence } from "chat-events";
+import type { RespondingAgent } from "@/lib/agent-activity";
 
 /** O que a API do chat devolve das conversas (snapshot OpenAPI, tag `conversas`); só o que a tela usa. */
 export type ConversationType = "canal_publico" | "canal_privado" | "direta";
@@ -28,6 +29,8 @@ export interface Participant {
 export interface ConversationDetail extends ConversationSummary {
   /** Só o canal privado traz os participantes. */
   participantes?: Participant[];
+  /** Os pedidos a agentes abertos na conversa, do mais antigo ao mais novo; vazia quando nenhum responde. */
+  agentes_respondendo: RespondingAgent[];
 }
 
 export interface ConversationList {

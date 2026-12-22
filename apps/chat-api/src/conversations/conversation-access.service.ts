@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ConversationParticipantEntity } from '../database/entities/conversation-participant.entity.js';
 import { ConversationEntity } from '../database/entities/conversation.entity.js';
-import { PersonEntity } from '../database/entities/person.entity.js';
+import { PeopleService } from '../accounts/people.service.js';
 import { AppError } from '../errors/app-error.js';
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -21,7 +21,7 @@ export class ConversationAccessService {
     @InjectRepository(ConversationEntity) private readonly conversations: Repository<ConversationEntity>,
     @InjectRepository(ConversationParticipantEntity)
     private readonly participants: Repository<ConversationParticipantEntity>,
-    @InjectRepository(PersonEntity) private readonly people: Repository<PersonEntity>,
+    private readonly people: PeopleService,
   ) {}
 
   async requireAccess(conversationId: string, personId: string): Promise<ConversationEntity> {
@@ -40,7 +40,7 @@ export class ConversationAccessService {
    */
   async participantIds(conversation: Pick<ConversationEntity, 'id' | 'type'>): Promise<string[]> {
     if (conversation.type === 'canal_publico') {
-      return (await this.people.find({ where: { type: 'membro' }, select: { id: true } })).map((row) => row.id);
+      return this.people.memberIds();
     }
     return (await this.participants.find({ where: { conversationId: conversation.id } })).map((row) => row.personId);
   }

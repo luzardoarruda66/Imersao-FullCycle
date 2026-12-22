@@ -362,6 +362,7 @@
                         },
                         "usuario": {
                           "type": "string",
+                          "pattern": "^[a-z0-9._-]{3,30}$",
                           "description": "O @usuário; normalizado para minúsculas, sem `@` inicial"
                         },
                         "descricao": {

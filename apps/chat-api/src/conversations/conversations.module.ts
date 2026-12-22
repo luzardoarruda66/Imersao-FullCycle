@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AccountsModule } from '../accounts/accounts.module.js';
 import { ConversationParticipantEntity } from '../database/entities/conversation-participant.entity.js';
 import { ConversationEntity } from '../database/entities/conversation.entity.js';
 import { MentionEntity } from '../database/entities/mention.entity.js';
@@ -20,6 +21,7 @@ import { TypingService } from './typing.service.js';
 @Module({
   imports: [
     TypeOrmModule.forFeature([ConversationEntity, ConversationParticipantEntity, MessageEntity, MentionEntity, PersonEntity]),
+    AccountsModule,
     RealtimeModule,
     PresenceModule,
     NotificationsModule,

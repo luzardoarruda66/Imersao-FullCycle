@@ -587,7 +587,7 @@ Situação `planejada` (F1-08). Os números estão em "Valores e configuração"
 | Tarefa | Disparo | O que faz | Na falha | Situação |
 | --- | --- | --- | --- | --- |
 | Relatório em PDF (Worker) | Pedido na fila (HLD 6.5) | HLD 6.5 | Nova tentativa até `tentativas do Worker`; esgotadas, grava "não consegui" (HLD 6.5) | a detalhar |
-| Registro do catálogo (Serviço de agentes) | Subida do processo | `PUT /v1/bot/catalogo` ("Agentes e conexão") | Tenta de novo com espera crescente; até registrar, a conferência de saúde não dá o serviço como pronto | planejada |
+| Registro do catálogo (Serviço de agentes) | Subida do processo | `PUT /v1/bot/catalogo` ("Agentes e conexão") | Tenta de novo com espera crescente ("Valores e configuração"); até registrar, a conferência de saúde não dá o serviço como pronto | planejada |
 | Atendimento do pedido comum (Serviço de agentes) | Pedido aceito pela rota de pedidos | Roda o agente com o texto do pedido e grava a resposta pela rota de bot | Erro ou tempo esgotado do modelo e teto de custo atingido gravam "não consegui" (desfecho falhou); `pedido_encerrado` descarta a resposta e vai para o log | planejada |
 
 Pedidos expirados não têm rotina: expiram na consulta ("Pedido ao agente"). Sessões vencidas não têm rotina: cada sessão nova apaga as vencidas, e uma tentativa de entrar
@@ -740,6 +740,7 @@ identificador), e o `conversa_visivel` faz o `web` reler a lateral.
 | Limites do Perfil | Nome de 1 a 80 caracteres; cargo até 80; telefone até 30; mensagem de status até 100 (PRD da F1-07) | API do chat e `web` | Constantes `PERSON_NAME_MAX`, `JOB_TITLE_MAX`, `PHONE_MAX` e `STATUS_TEXT_MAX`, em `apps/chat-api/src/config/values.ts`, e as cópias em `apps/web/src/lib/schemas.ts` |
 | Tamanho da descrição do agente | 1 a 500 caracteres (plano da F08-T01) | API do chat | Constante `AGENT_DESCRIPTION_MAX`, em `apps/chat-api/src/config/values.ts` (planejada) |
 | Agentes por catálogo | Até 100 por registro (plano da F08-T01) | API do chat | Constante `CATALOG_MAX`, no mesmo arquivo (planejada) |
+| Espera entre tentativas do registro do catálogo | Começa em 1 s e dobra a cada falha, até 30 s, sem limite de tentativas | Serviço de agentes | Constantes `RETRY_FIRST_S` e `RETRY_MAX_S`, em `apps/agents/src/agents_service/registration.py` (planejada) |
 | Lista de emojis de status | 💬 🎧 📅 🍽️ 🏠 🌴 🤒 (PRD da F1-07) | API do chat e `web` | Constante `STATUS_EMOJIS`, no mesmo arquivo, e a cópia em `apps/web/src/lib/people.ts` |
 | Espera para ficar ausente | 30 segundos sem conexão (PRD da F1-07) | API do chat | Constante `AWAY_WAIT_MS`, em `apps/chat-api/src/config/values.ts` |
 | Validade da escolha de tema | 1 ano (spec da F1-07) | `web` | Constante `THEME_MAX_AGE_SECONDS`, em `apps/web/src/lib/theme.ts` |

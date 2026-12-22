@@ -2,7 +2,7 @@ import { Controller, Get } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Repository } from 'typeorm';
-import { PersonEntity } from '../database/entities/person.entity.js';
+import { MEMBER_TYPE, PersonEntity } from '../database/entities/person.entity.js';
 
 @ApiTags('membros')
 @Controller('membros')
@@ -16,7 +16,7 @@ export class MembersController {
     const rows = await this.people
       .createQueryBuilder('p')
       .select(['p.id', 'p.name'])
-      .where("p.type = 'membro'")
+      .where('p.type = :memberType', { memberType: MEMBER_TYPE })
       .orderBy('lower(p.name)', 'ASC')
       .addOrderBy('p.id', 'ASC')
       .getMany();

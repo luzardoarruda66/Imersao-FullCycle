@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, In, type EntityManager } from 'typeorm';
 import { v7 as uuidv7 } from 'uuid';
-import { PersonEntity } from '../database/entities/person.entity.js';
+import { BOT_TYPE, PersonEntity } from '../database/entities/person.entity.js';
 import { AppError } from '../errors/app-error.js';
 import type { CatalogEntry } from './catalog.schemas.js';
 
@@ -29,7 +29,7 @@ export class CatalogService {
     try {
       await this.dataSource.transaction(async (manager) => {
         await manager.query('SELECT pg_advisory_xact_lock($1)', [CATALOG_LOCK_KEY]);
-        await this.apply(manager, entries);
+        await this.syncBots(manager, entries);
       });
     } catch (error) {
       // Um `contas criar` ao mesmo tempo, com o mesmo @, ganhou a corrida pelo índice único.
@@ -38,20 +38,21 @@ export class CatalogService {
     }
   }
 
-  private async apply(manager: EntityManager, entries: CatalogEntry[]) {
+  /** Recusa o catálogo com @ ocupado; depois cria, atualiza e tira do catálogo as linhas de bot. */
+  private async syncBots(manager: EntityManager, entries: CatalogEntry[]) {
     const repo = manager.getRepository(PersonEntity);
-    const bots = await repo.find({ where: { type: 'bot' } });
+    const bots = await repo.find({ where: { type: BOT_TYPE } });
     const byAgent = new Map(bots.map((bot) => [bot.agentId!, bot]));
-    const holders =
+    const usernameOwners =
       entries.length === 0
         ? []
         : await repo.find({ where: { username: In(entries.map((entry) => entry.usuario)) }, select: { username: true, type: true, agentId: true } });
-    const holderOf = new Map(holders.map((person) => [person.username, person]));
+    const ownerOfUsername = new Map(usernameOwners.map((person) => [person.username, person]));
 
     // O @ de um membro ou de um bot de outro agente recusa o catálogo inteiro, antes de qualquer escrita.
     const conflicts = entries.flatMap((entry, index) => {
-      const holder = holderOf.get(entry.usuario);
-      return holder && holder.agentId !== entry.id ? [`agentes.${index}.usuario`] : [];
+      const owner = ownerOfUsername.get(entry.usuario);
+      return owner && owner.agentId !== entry.id ? [`agentes.${index}.usuario`] : [];
     });
     if (conflicts.length > 0) throw usernameTaken(conflicts);
 
@@ -62,7 +63,7 @@ export class CatalogService {
       if (!bot) {
         await repo.insert({
           id: uuidv7(),
-          type: 'bot',
+          type: BOT_TYPE,
           agentId: entry.id,
           name: entry.nome,
           username: entry.usuario,
@@ -83,7 +84,7 @@ export class CatalogService {
         );
       }
     }
-    const gone = bots.filter((bot) => !listed.has(bot.agentId!) && !bot.outOfCatalog).map((bot) => bot.id);
-    if (gone.length > 0) await repo.update({ id: In(gone) }, { outOfCatalog: true, connected: false, updatedAt: now });
+    const droppedBotIds = bots.filter((bot) => !listed.has(bot.agentId!) && !bot.outOfCatalog).map((bot) => bot.id);
+    if (droppedBotIds.length > 0) await repo.update({ id: In(droppedBotIds) }, { outOfCatalog: true, connected: false, updatedAt: now });
   }
 }

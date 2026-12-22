@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
+import { AccountsModule } from '../accounts/accounts.module.js';
 import { AuthModule } from '../auth/auth.module.js';
-import { PersonEntity } from '../database/entities/person.entity.js';
 import { PresenceModule } from '../presence/presence.module.js';
 import { ClientMessageRouter } from './client-message-router.js';
 import { ConnectionRegistry } from './connection-registry.js';
@@ -13,7 +12,7 @@ import { RealtimeGateway } from './realtime.gateway.js';
 import { RedisModule } from './redis.module.js';
 
 @Module({
-  imports: [RedisModule, AuthModule, PresenceModule, TypeOrmModule.forFeature([PersonEntity])],
+  imports: [RedisModule, AuthModule, AccountsModule, PresenceModule],
   providers: [ConnectionRegistry, PersonEventsStore, EventPublisher, ClientMessageRouter, DiagnosticsService, PresencePublisher, RealtimeGateway],
   exports: [EventPublisher, ClientMessageRouter, DiagnosticsService],
 })

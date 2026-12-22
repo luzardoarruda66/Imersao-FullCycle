@@ -8,9 +8,8 @@ import {
   PHONE_MAX,
   STATUS_EMOJIS,
   STATUS_TEXT_MAX,
-  USERNAME_MAX_LENGTH,
-  USERNAME_MIN_LENGTH,
 } from '../config/values.js';
+import { USERNAME_FORMAT } from '../accounts/username-rule.js';
 import { ERROR_CODES } from '../errors/app-error.js';
 
 /** Gerado depois de `setGlobalPrefix`, senão os `paths` saem sem o `/v1`. */
@@ -125,7 +124,7 @@ export function buildOpenApiDocument(app: INestApplication) {
     required: ['senha_atual', 'nova_senha'],
     properties: { senha_atual: { type: 'string' }, nova_senha: { type: 'string' } },
   });
-  const usernameFormat = { type: 'string', pattern: `^[a-z0-9._-]{${USERNAME_MIN_LENGTH},${USERNAME_MAX_LENGTH}}$` };
+  const usernameFormat = { type: 'string', pattern: USERNAME_FORMAT.source };
   set('/v1/bot/catalogo', 'put', {
     204: { description: 'Catálogo registrado' },
     400: error('dados_invalidos (details.campos: id ou @ repetido, @ de um membro ou de um bot de outro agente)'),
@@ -143,7 +142,7 @@ export function buildOpenApiDocument(app: INestApplication) {
           properties: {
             id: usernameFormat,
             nome: { type: 'string', minLength: 1, maxLength: PERSON_NAME_MAX },
-            usuario: { type: 'string', description: 'O @usuário; normalizado para minúsculas, sem `@` inicial' },
+            usuario: { ...usernameFormat, description: 'O @usuário; normalizado para minúsculas, sem `@` inicial' },
             descricao: { type: 'string', minLength: 1, maxLength: AGENT_DESCRIPTION_MAX },
           },
         },

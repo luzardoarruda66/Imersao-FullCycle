@@ -2,22 +2,25 @@ import { Check, Column, Entity, PrimaryColumn } from 'typeorm';
 
 export const PERSON_TYPES = ['membro', 'bot'] as const;
 export type PersonType = (typeof PERSON_TYPES)[number];
+/** Os dois tipos de pessoa, para consulta e regra; a lista de origem é `PERSON_TYPES`. */
+export const MEMBER_TYPE = PERSON_TYPES[0];
+export const BOT_TYPE = PERSON_TYPES[1];
 
 /**
  * Membros e bots dos agentes (F1-08). O bot não tem e-mail nem senha, e o membro não tem agente nem descrição:
  * `people_shape_check` garante as duas formas.
  */
 @Entity('people')
-@Check('people_type_check', `"type" IN ('membro', 'bot')`)
+@Check('people_type_check', `"type" IN (${PERSON_TYPES.map((type) => `'${type}'`).join(', ')})`)
 @Check(
   'people_shape_check',
-  `("type" = 'membro' AND "email" IS NOT NULL AND "password_hash" IS NOT NULL AND "agent_id" IS NULL AND "description" IS NULL) OR ("type" = 'bot' AND "email" IS NULL AND "password_hash" IS NULL AND "agent_id" IS NOT NULL AND "description" IS NOT NULL)`,
+  `("type" = '${MEMBER_TYPE}' AND "email" IS NOT NULL AND "password_hash" IS NOT NULL AND "agent_id" IS NULL AND "description" IS NULL) OR ("type" = '${BOT_TYPE}' AND "email" IS NULL AND "password_hash" IS NULL AND "agent_id" IS NOT NULL AND "description" IS NOT NULL)`,
 )
 export class PersonEntity {
   @PrimaryColumn({ type: 'uuid' })
   id: string;
 
-  @Column({ type: 'text', default: 'membro' })
+  @Column({ type: 'text', default: MEMBER_TYPE })
   type: PersonType;
 
   /** Sem espaços nas pontas e em minúsculas; índice único. Vazio só no bot. */

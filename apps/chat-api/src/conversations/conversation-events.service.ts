@@ -1,9 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
 import type { ChatEventDraft, ChatMessage, ReadCounts } from 'chat-events';
-import { Repository } from 'typeorm';
+import { PeopleService } from '../accounts/people.service.js';
 import type { ConversationEntity } from '../database/entities/conversation.entity.js';
-import { PersonEntity } from '../database/entities/person.entity.js';
 import { EventPublisher } from '../realtime/event-publisher.service.js';
 
 /**
@@ -18,7 +16,7 @@ export class ConversationEvents {
 
   constructor(
     private readonly publisher: EventPublisher,
-    @InjectRepository(PersonEntity) private readonly people: Repository<PersonEntity>,
+    private readonly people: PeopleService,
   ) {}
 
   /**
@@ -66,7 +64,7 @@ export class ConversationEvents {
 
   /** O canal público novo entrou na lista de todos os membros. */
   async publicChannelVisible(conversationId: string) {
-    const recipients = await this.safely(async () => (await this.people.find({ where: { type: 'membro' }, select: { id: true } })).map((row) => row.id));
+    const recipients = await this.safely(() => this.people.memberIds());
     await this.conversationVisible(conversationId, recipients);
   }
 

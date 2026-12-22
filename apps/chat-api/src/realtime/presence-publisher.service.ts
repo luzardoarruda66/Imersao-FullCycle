@@ -1,8 +1,6 @@
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
 import type { Presence } from 'chat-events';
-import { Repository } from 'typeorm';
-import { PersonEntity } from '../database/entities/person.entity.js';
+import { PeopleService } from '../accounts/people.service.js';
 import { PresenceService } from '../presence/presence.service.js';
 import { EventPublisher } from './event-publisher.service.js';
 
@@ -16,7 +14,7 @@ export class PresencePublisher implements OnModuleInit {
   constructor(
     private readonly presence: PresenceService,
     private readonly publisher: EventPublisher,
-    @InjectRepository(PersonEntity) private readonly people: Repository<PersonEntity>,
+    private readonly people: PeopleService,
   ) {}
 
   onModuleInit() {
@@ -27,8 +25,7 @@ export class PresencePublisher implements OnModuleInit {
 
   private async announce(id: string, presence: Presence) {
     try {
-      const members = await this.people.find({ where: { type: 'membro' }, select: { id: true } });
-      for (const member of members) this.publisher.publishLive(member.id, { tipo: 'presenca_alterada', dados: { id, presenca: presence } });
+      for (const memberId of await this.people.memberIds()) this.publisher.publishLive(memberId, { tipo: 'presenca_alterada', dados: { id, presenca: presence } });
     } catch (error) {
       this.logger.warn(`Não foi possível publicar presenca_alterada: ${String(error)}`);
     }

@@ -3,7 +3,7 @@ import { PasswordHasher } from '@nestjs/authentication';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { v7 as uuidv7 } from 'uuid';
-import { PersonEntity } from '../database/entities/person.entity.js';
+import { MEMBER_TYPE, PersonEntity } from '../database/entities/person.entity.js';
 import { normalizeUsername } from './username-rule.js';
 
 export const normalizeEmail = (email: string) => email.trim().normalize('NFC').toLowerCase();
@@ -25,18 +25,23 @@ export class PeopleService {
   ) {}
 
   findByEmail(email: string) {
-    return this.people.findOneBy({ email: normalizeEmail(email), type: 'membro' });
+    return this.people.findOneBy({ email: normalizeEmail(email), type: MEMBER_TYPE });
   }
 
   findById(id: string) {
     return this.people.findOneBy({ id });
   }
 
+  /** Os ids de todos os membros, sem os bots: os destinatários do que vai ao workspace inteiro. */
+  async memberIds(): Promise<string[]> {
+    return (await this.people.find({ where: { type: MEMBER_TYPE }, select: { id: true } })).map((row) => row.id);
+  }
+
   async create(input: { email: string; username: string; name: string; password: string }) {
     const email = normalizeEmail(input.email);
     const person = this.people.create({
       id: uuidv7(),
-      type: 'membro',
+      type: MEMBER_TYPE,
       email,
       username: normalizeUsername(input.username),
       name: input.name.trim(),

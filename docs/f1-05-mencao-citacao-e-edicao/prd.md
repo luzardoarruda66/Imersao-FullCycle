@@ -29,7 +29,7 @@ Funcionalidade F1-05 do roadmap (`docs/roadmap.md`, Fase 1), item 5 do "Escopo d
 **H1. Como membro, quero mencionar outro membro com `@`, para chamar a atenção dele numa conversa.**
 
 - Digitar `@` abre a lista de membros da conversa, filtrada por nome ou @usuário (identificador da F1-03); escolher por teclado ou mouse insere a menção.
-- Só membros podem ser mencionados; agentes entram na F1-09. Em canal privado, só quem participa aparece na lista.
+- Só membros podem ser mencionados; agentes entram na F1-08. Em canal privado, só quem participa aparece na lista.
 - A mensagem enviada mostra a menção destacada, e o contador de menções do mencionado sobe em 1 por mensagem, mesmo com a pessoa citada duas vezes no texto.
 - Mencionar a si mesmo não soma contador.
 
@@ -66,13 +66,13 @@ Funcionalidade F1-05 do roadmap (`docs/roadmap.md`, Fase 1), item 5 do "Escopo d
 ### O que não é objetivo
 
 - Notificação na tela e do navegador, e a tela Atividade: F1-06. A F1-05 só soma o contador.
-- Menção a agentes: F1-09. `@canal` e `@todos`: fora do MVP.
+- Menção a agentes: F1-08. `@canal` e `@todos`: fora do MVP.
 - Thread: Fase 2 (F2-06). Citação não cria thread.
 - Histórico de versões da mensagem, reações, editar ou apagar mensagem de outra pessoa e anexos.
 
 ## 3. Requisitos do sistema de IA
 
-Não se aplica. Mensagens com menção a agentes entram na F1-09.
+Não se aplica. Mensagens com menção a agentes entram na F1-08.
 
 ## 4. Riscos de produto
 

@@ -1,5 +1,5 @@
 ---
-status: aceita
+status: substituída por 0027
 ---
 
 # 0009 · O BFF dispara o agente

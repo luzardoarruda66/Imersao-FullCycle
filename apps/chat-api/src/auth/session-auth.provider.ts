@@ -13,9 +13,9 @@ export class SessionAuth extends SessionCookieProvider<Member> {
     registry.registerProvider(this);
   }
 
-  // Roda a cada requisição com cookie vivo; sem a pessoa, a sessão deixa de valer.
+  // Roda a cada requisição com cookie vivo; sem a pessoa, ou quando ela é um bot, a sessão deixa de valer.
   async validate(session: SessionRecord) {
     const person = await this.people.findById(session.userId);
-    return person ? toMember(person) : null;
+    return person?.type === 'membro' ? toMember(person) : null;
   }
 }

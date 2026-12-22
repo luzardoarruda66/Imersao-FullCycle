@@ -9,10 +9,14 @@ export interface Member {
   permissao_dados: boolean;
 }
 
-export const toMember = (person: PersonEntity): Member => ({
-  id: person.id,
-  email: person.email,
-  nome: person.name,
-  administrador: person.isAdmin,
-  permissao_dados: person.hasDataPermission,
-});
+/** Só de membro: o bot não tem e-mail nem sessão, e chegar aqui com um é erro de programação. */
+export const toMember = (person: PersonEntity): Member => {
+  if (person.type !== 'membro' || person.email === null) throw new Error(`A pessoa ${person.id} não é membro.`);
+  return {
+    id: person.id,
+    email: person.email,
+    nome: person.name,
+    administrador: person.isAdmin,
+    permissao_dados: person.hasDataPermission,
+  };
+};

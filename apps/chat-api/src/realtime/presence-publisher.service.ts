@@ -27,7 +27,7 @@ export class PresencePublisher implements OnModuleInit {
 
   private async announce(id: string, presence: Presence) {
     try {
-      const members = await this.people.find({ select: { id: true } });
+      const members = await this.people.find({ where: { type: 'membro' }, select: { id: true } });
       for (const member of members) this.publisher.publishLive(member.id, { tipo: 'presenca_alterada', dados: { id, presenca: presence } });
     } catch (error) {
       this.logger.warn(`Não foi possível publicar presenca_alterada: ${String(error)}`);

@@ -8,6 +8,7 @@ import { SendId1790000000005 } from '../../migrations/1790000000005-SendId.js';
 import { StatusEmoji1790000000006 } from '../../migrations/1790000000006-StatusEmoji.js';
 import { ManualAway1790000000007 } from '../../migrations/1790000000007-ManualAway.js';
 import { Notifications1790000000008 } from '../../migrations/1790000000008-Notifications.js';
+import { Bots1790000000009 } from '../../migrations/1790000000009-Bots.js';
 import { ConversationReadStateEntity } from './entities/conversation-read-state.entity.js';
 import { ConversationParticipantEntity } from './entities/conversation-participant.entity.js';
 import { ConversationEntity } from './entities/conversation.entity.js';
@@ -34,7 +35,7 @@ export function buildDataSourceOptions(url: string | undefined): DataSourceOptio
       MentionEntity,
       NotificationEntity,
     ],
-    migrations: [AuthBase1790000000000, Conversations1790000000001, Username1790000000002, ReadState1790000000003, Mentions1790000000004, SendId1790000000005, StatusEmoji1790000000006, ManualAway1790000000007, Notifications1790000000008],
+    migrations: [AuthBase1790000000000, Conversations1790000000001, Username1790000000002, ReadState1790000000003, Mentions1790000000004, SendId1790000000005, StatusEmoji1790000000006, ManualAway1790000000007, Notifications1790000000008, Bots1790000000009],
     synchronize: false,
     // Ids em UUID v7 gerados na aplicação; datas em UTC.
     extra: { options: '-c timezone=UTC' },

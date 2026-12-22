@@ -37,7 +37,16 @@ export interface TestApp {
   waitRedis: () => Promise<void>;
   /** Põe a app para escutar de verdade e devolve um cliente Socket.IO conectado (ou recusado) com o cookie dado. */
   connect: (options?: ConnectOptions) => Promise<ClientConnection>;
+  /** Registra o catálogo de agentes como o Serviço de agentes, com o Bearer do `BOT_TOKEN` (ou o token dado). */
+  registerCatalog: (agentes: CatalogEntryInput[], token?: string) => ReturnType<ReturnType<typeof request>['put']>;
   close: () => Promise<void>;
+}
+
+export interface CatalogEntryInput {
+  id: string;
+  nome: string;
+  usuario: string;
+  descricao: string;
 }
 
 export interface ConnectOptions {
@@ -142,6 +151,8 @@ export async function createTestApp({ awayWaitMs }: { awayWaitMs?: number } = {}
       }
     },
     connect,
+    registerCatalog: (agentes, token = process.env.BOT_TOKEN!) =>
+      request(app.getHttpServer()).put('/v1/bot/catalogo').set('Authorization', `Bearer ${token}`).send({ agentes }),
     app,
     clock,
     people: app.get(PeopleService),

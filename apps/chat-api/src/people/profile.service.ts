@@ -28,7 +28,7 @@ export class ProfileService {
   /** Uma falha de publicação não derruba a edição: o Perfil já está gravado, e a próxima leitura o traz. */
   private async announce(profile: Profile) {
     try {
-      const members = await this.people.find({ select: { id: true } });
+      const members = await this.people.find({ where: { type: 'membro' }, select: { id: true } });
       const results = await Promise.allSettled(members.map(({ id }) => this.publisher.publish(id, { tipo: 'perfil_atualizado', dados: profile })));
       const failed = results.filter((result) => result.status === 'rejected').length;
       if (failed > 0) this.logger.warn(`perfil_atualizado não saiu para ${failed} de ${members.length} pessoas.`);

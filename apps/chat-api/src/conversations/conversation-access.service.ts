@@ -34,10 +34,13 @@ export class ConversationAccessService {
     return conversation;
   }
 
-  /** Quem participa da conversa: todos os membros no canal público (a F1-02 não grava os participantes dele), os participantes no resto. */
+  /**
+   * Quem participa da conversa: todos os membros no canal público (a F1-02 não grava os participantes dele), os
+   * participantes no resto. Os bots ficam fora do canal público: sem contador, notificação, menção nem eventos.
+   */
   async participantIds(conversation: Pick<ConversationEntity, 'id' | 'type'>): Promise<string[]> {
     if (conversation.type === 'canal_publico') {
-      return (await this.people.find({ select: { id: true } })).map((row) => row.id);
+      return (await this.people.find({ where: { type: 'membro' }, select: { id: true } })).map((row) => row.id);
     }
     return (await this.participants.find({ where: { conversationId: conversation.id } })).map((row) => row.personId);
   }

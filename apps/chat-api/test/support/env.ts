@@ -5,3 +5,5 @@ process.env.WEB_ORIGIN = 'http://localhost:3000';
 process.env.TRUSTED_PROXY = 'loopback';
 // Banco lógico 1 do Redis só dos testes: o setup o limpa, o desenvolvimento usa o 0.
 process.env.REDIS_URL = 'redis://redis:6379/1';
+// Credencial de bot falsa, com o tamanho mínimo do schema (32 caracteres).
+process.env.BOT_TOKEN = 'token-de-bot-dos-testes-0123456789';

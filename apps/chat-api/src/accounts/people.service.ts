@@ -25,7 +25,7 @@ export class PeopleService {
   ) {}
 
   findByEmail(email: string) {
-    return this.people.findOneBy({ email: normalizeEmail(email) });
+    return this.people.findOneBy({ email: normalizeEmail(email), type: 'membro' });
   }
 
   findById(id: string) {
@@ -36,6 +36,7 @@ export class PeopleService {
     const email = normalizeEmail(input.email);
     const person = this.people.create({
       id: uuidv7(),
+      type: 'membro',
       email,
       username: normalizeUsername(input.username),
       name: input.name.trim(),

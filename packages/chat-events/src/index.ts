@@ -23,6 +23,8 @@ const memberRefSchema = z.object({
   usuario: z.string().min(1),
   /** O emoji de status. Opcional: uma mensagem guardada antes dele é reposta sem erro. */
   emoji: z.string().nullable().optional(),
+  /** Marca de agente (F1-08). Opcional: uma mensagem guardada antes dela é reposta sem erro. */
+  bot: z.boolean().optional(),
 });
 
 /** A mensagem que outra cita: o autor e um trecho do texto atual; apagada, sem texto (F1-05). */
@@ -46,7 +48,7 @@ export const chatMessageSchema = z.object({
   texto: z.string(),
   criada_em: z.string().min(1),
   /** As pessoas mencionadas, para o cliente destacar só as menções reais. */
-  mencoes: z.array(memberRefSchema.pick({ id: true, usuario: true })).default([]),
+  mencoes: z.array(memberRefSchema.pick({ id: true, usuario: true, bot: true })).default([]),
   citacao: quoteSchema.nullable().default(null),
   editada_em: z.string().min(1).nullable().default(null),
   apagada: z.boolean().default(false),

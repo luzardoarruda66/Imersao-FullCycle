@@ -22,6 +22,7 @@ describe('Snapshot OpenAPI', () => {
       '/v1/pessoas',
       '/v1/pessoas/{id}',
       '/v1/eu/presenca',
+      '/v1/bot/catalogo',
       '/v1/conversas',
       '/v1/conversas/canais',
       '/v1/conversas/diretas',

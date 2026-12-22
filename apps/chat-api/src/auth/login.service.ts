@@ -25,7 +25,7 @@ export class LoginService {
 
     const person = await this.people.findByEmail(email);
     // Com e-mail inexistente, o `verify` confere um hash falso: o tempo não revela quem tem conta.
-    const valid = await this.hasher.verify(password, person?.passwordHash);
+    const valid = await this.hasher.verify(password, person?.passwordHash ?? undefined);
     if (!valid || !person) {
       const blockedFor = await this.attempts.recordFailure(email, ip);
       if (blockedFor > 0) this.refuse(email, ip, blockedFor);

@@ -325,6 +325,94 @@
         ]
       }
     },
+    "/v1/bot/catalogo": {
+      "put": {
+        "operationId": "CatalogController_register",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "agentes"
+                ],
+                "properties": {
+                  "agentes": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "nome",
+                        "usuario",
+                        "descricao"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9._-]{3,30}$"
+                        },
+                        "nome": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "usuario": {
+                          "type": "string",
+                          "description": "O @usuário; normalizado para minúsculas, sem `@` inicial"
+                        },
+                        "descricao": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Catálogo registrado"
+          },
+          "400": {
+            "description": "dados_invalidos (details.campos: id ou @ repetido, @ de um membro ou de um bot de outro agente)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "credencial_invalida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bot": []
+          }
+        ],
+        "summary": "Registrar o catálogo de agentes do Serviço de agentes",
+        "tags": [
+          "bot"
+        ]
+      }
+    },
     "/v1/conversas": {
       "get": {
         "operationId": "ConversationsController_list",
@@ -961,6 +1049,14 @@
   "tags": [],
   "servers": [],
   "components": {
+    "securitySchemes": {
+      "bot": {
+        "scheme": "bearer",
+        "bearerFormat": "opaque",
+        "type": "http",
+        "description": "BOT_TOKEN do Serviço de agentes"
+      }
+    },
     "schemas": {
       "ErroCodigo": {
         "type": "string",
@@ -983,6 +1079,7 @@
           "prazo_encerrado",
           "mensagem_apagada",
           "notificacao_inexistente",
+          "credencial_invalida",
           "erro_interno"
         ]
       },

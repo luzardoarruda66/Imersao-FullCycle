@@ -16,6 +16,7 @@ export class MembersController {
     const rows = await this.people
       .createQueryBuilder('p')
       .select(['p.id', 'p.name'])
+      .where("p.type = 'membro'")
       .orderBy('lower(p.name)', 'ASC')
       .addOrderBy('p.id', 'ASC')
       .getMany();

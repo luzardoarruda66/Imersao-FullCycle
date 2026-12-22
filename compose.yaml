@@ -34,6 +34,8 @@ services:
       REDIS_URL: redis://redis:6379
       # Rede interna do Compose, de onde vem o BFF (LLD, "Segurança": origem do IP).
       TRUSTED_PROXY: loopback,linklocal,uniquelocal
+      # Credencial do Serviço de agentes nas rotas de bot; valor falso de desenvolvimento, igual ao do `agents`.
+      BOT_TOKEN: bot-token-falso-de-desenvolvimento-0123456789
     ports:
       - "3001:3001"
     depends_on:
@@ -77,6 +79,16 @@ services:
     environment:
       # Onde o agente grava como bot (ADR 0010), pelo nome do serviço (AGENTS.md da raiz, "Rede entre serviços").
       CHAT_API_URL: http://chat-api:3001
+      REDIS_URL: redis://redis:6379
+      # Tokens falsos de desenvolvimento; o `BOT_TOKEN` é o mesmo da `chat-api`.
+      SERVICE_TOKEN: service-token-falso-de-desenvolvimento
+      BOT_TOKEN: bot-token-falso-de-desenvolvimento-0123456789
+      # A CI e os testes de navegador trocam por `test`, com `MODEL=teste/eco`.
+      AGENTS_ENV: ${AGENTS_ENV:-development}
+    # `MODEL` e `MODEL_API_KEY` vêm do `.env` local, fora do git (`.env.example`); sem ele, o contêiner sobe igual.
+    env_file:
+      - path: ./apps/agents/.env
+        required: false
     ports:
       - "3002:3002"
     depends_on:

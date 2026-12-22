@@ -142,7 +142,7 @@ export class ConversationsService {
     if (otherId === personId) {
       throw new AppError('conversa_direta_consigo_mesmo', 422, 'Não é possível abrir uma conversa direta com você mesmo.');
     }
-    const other = await this.people.findOneBy({ id: otherId });
+    const other = await this.people.findOneBy({ id: otherId, type: 'membro' });
     if (!other) throw new AppError('nao_encontrado', 404, 'Membro não encontrado.');
     const key = directKey(personId, otherId);
     const existing = () => this.conversations.findOneBy({ type: 'direta', directKey: key });
@@ -179,7 +179,7 @@ export class ConversationsService {
       throw new AppError('conversa_nao_aceita_convite', 422, 'Só é possível convidar para um canal privado.');
     }
     const ids = [...new Set(memberIds)];
-    const found = await this.people.find({ where: { id: In(ids) }, select: { id: true } });
+    const found = await this.people.find({ where: { id: In(ids), type: 'membro' }, select: { id: true } });
     if (found.length !== ids.length) {
       throw new AppError('dados_invalidos', 400, 'Dados inválidos.', {
         campos: [{ campo: 'membros_ids', mensagem: 'Há membros que não existem.' }],

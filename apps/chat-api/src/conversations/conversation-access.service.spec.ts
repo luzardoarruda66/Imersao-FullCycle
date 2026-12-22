@@ -51,9 +51,10 @@ describe('ConversationAccessService', () => {
     expect(await codeOf(service.requireAccess(ID, PERSON))).toBe('conversa_inexistente:404');
   });
 
-  it('quem participa: todos os membros no canal público', async () => {
-    const { service, participants } = build('canal_publico', false);
+  it('quem participa: todos os membros no canal público, sem os bots', async () => {
+    const { service, participants, people } = build('canal_publico', false);
     expect(await service.participantIds({ id: ID, type: 'canal_publico' })).toEqual(['p1', 'p2', 'p3']);
+    expect(people.find).toHaveBeenCalledWith(expect.objectContaining({ where: { type: 'membro' } }));
     expect(participants.find).not.toHaveBeenCalled();
   });
 

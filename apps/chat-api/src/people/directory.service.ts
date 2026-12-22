@@ -55,6 +55,7 @@ export class DirectoryService {
       .createQueryBuilder('p')
       .select(['p.id', 'p.name', 'p.username', 'p.statusEmoji'])
       .where('p.id <> :personId', { personId })
+      .andWhere("p.type = 'membro'")
       .orderBy(PLAIN_NAME, 'ASC')
       .addOrderBy('p.id', 'ASC')
       .limit(PEOPLE_SEARCH_LIMIT);
@@ -92,7 +93,8 @@ export class DirectoryService {
     const parsed = z.uuid().safeParse(id);
     if (!parsed.success) throw personNotFound();
     const person = await this.people.findOne({
-      where: { id: parsed.data.toLowerCase() },
+      // O Perfil é de membro: o bot responde como quem não existe.
+      where: { id: parsed.data.toLowerCase(), type: 'membro' },
       select: { id: true, name: true, username: true, jobTitle: true, phone: true, statusEmoji: true, statusText: true },
     });
     if (!person) throw personNotFound();

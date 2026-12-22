@@ -66,7 +66,7 @@ export class ConversationEvents {
 
   /** O canal público novo entrou na lista de todos os membros. */
   async publicChannelVisible(conversationId: string) {
-    const recipients = await this.safely(async () => (await this.people.find({ select: { id: true } })).map((row) => row.id));
+    const recipients = await this.safely(async () => (await this.people.find({ where: { type: 'membro' }, select: { id: true } })).map((row) => row.id));
     await this.conversationVisible(conversationId, recipients);
   }
 

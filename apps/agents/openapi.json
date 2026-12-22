@@ -19,6 +19,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Catálogo ainda não registrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
           }
         }
       }
@@ -30,6 +40,10 @@
         "properties": {
           "status": {
             "type": "string",
+            "enum": [
+              "ok",
+              "registrando"
+            ],
             "title": "Status"
           }
         },

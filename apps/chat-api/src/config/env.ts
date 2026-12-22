@@ -10,6 +10,8 @@ const envSchema = z.object({
   REDIS_URL: z.string().min(1),
   // Rede de onde o `X-Forwarded-For` é aceito (BFF); aceita o formato do `trust proxy` do Express.
   TRUSTED_PROXY: z.string().min(1),
+  // Credencial de bot do Serviço de agentes (LLD, "Segurança"); o mínimo barra segredo curto.
+  BOT_TOKEN: z.string().min(32),
 });
 
 export type Env = z.infer<typeof envSchema>;

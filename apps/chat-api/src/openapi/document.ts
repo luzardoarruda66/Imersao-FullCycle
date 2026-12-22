@@ -1,11 +1,21 @@
 import type { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { JOB_TITLE_MAX, PERSON_NAME_MAX, PHONE_MAX, STATUS_EMOJIS, STATUS_TEXT_MAX } from '../config/values.js';
+import {
+  AGENT_DESCRIPTION_MAX,
+  CATALOG_MAX,
+  JOB_TITLE_MAX,
+  PERSON_NAME_MAX,
+  PHONE_MAX,
+  STATUS_EMOJIS,
+  STATUS_TEXT_MAX,
+  USERNAME_MAX_LENGTH,
+  USERNAME_MIN_LENGTH,
+} from '../config/values.js';
 import { ERROR_CODES } from '../errors/app-error.js';
 
 /** Gerado depois de `setGlobalPrefix`, senão os `paths` saem sem o `/v1`. */
 export function buildOpenApiDocument(app: INestApplication) {
-  const document = SwaggerModule.createDocument(app, new DocumentBuilder().setTitle('API do chat').setVersion('1').build());
+  const document = SwaggerModule.createDocument(app, new DocumentBuilder().setTitle('API do chat').setVersion('1').addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'opaque', description: 'BOT_TOKEN do Serviço de agentes' }, 'bot').build());
   document.components ??= {};
   document.components.schemas = {
     ...document.components.schemas,
@@ -114,6 +124,31 @@ export function buildOpenApiDocument(app: INestApplication) {
     type: 'object',
     required: ['senha_atual', 'nova_senha'],
     properties: { senha_atual: { type: 'string' }, nova_senha: { type: 'string' } },
+  });
+  const usernameFormat = { type: 'string', pattern: `^[a-z0-9._-]{${USERNAME_MIN_LENGTH},${USERNAME_MAX_LENGTH}}$` };
+  set('/v1/bot/catalogo', 'put', {
+    204: { description: 'Catálogo registrado' },
+    400: error('dados_invalidos (details.campos: id ou @ repetido, @ de um membro ou de um bot de outro agente)'),
+    401: error('credencial_invalida'),
+  }, {
+    type: 'object',
+    required: ['agentes'],
+    properties: {
+      agentes: {
+        type: 'array',
+        maxItems: CATALOG_MAX,
+        items: {
+          type: 'object',
+          required: ['id', 'nome', 'usuario', 'descricao'],
+          properties: {
+            id: usernameFormat,
+            nome: { type: 'string', minLength: 1, maxLength: PERSON_NAME_MAX },
+            usuario: { type: 'string', description: 'O @usuário; normalizado para minúsculas, sem `@` inicial' },
+            descricao: { type: 'string', minLength: 1, maxLength: AGENT_DESCRIPTION_MAX },
+          },
+        },
+      },
+    },
   });
   return document;
 }

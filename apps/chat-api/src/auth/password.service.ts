@@ -15,7 +15,7 @@ export class PasswordService {
   /** Trocar a senha (LLD, 6.2): com a atual errada nada muda; a sessão atual continua e as outras são apagadas. */
   async change(personId: string, currentSessionId: string, currentPassword: string, newPassword: string) {
     const person = await this.people.findById(personId);
-    if (!person || !(await this.hasher.verify(currentPassword, person.passwordHash))) {
+    if (!person || !(await this.hasher.verify(currentPassword, person.passwordHash ?? undefined))) {
       throw new AppError('senha_atual_incorreta', 422, 'Senha atual incorreta.');
     }
     const missing = missingPasswordRules(newPassword);

@@ -140,6 +140,17 @@ describe('chat-events', () => {
     expect(chatMessageSchema.parse({ ...message, autor: { ...message.autor, emoji: '🌴' } }).autor.emoji).toBe('🌴');
   });
 
+  it('autor e menção aceitam a marca bot, opcional', () => {
+    const message = { id: 'm1', conversa_id: 'c1', autor: { id: 'b1', nome: 'Assistente', usuario: 'assistente', bot: true }, texto: 'oi', criada_em: '2026-12-22T00:00:00.000Z' };
+    expect(chatMessageSchema.parse(message).autor.bot).toBe(true);
+    const before = chatMessageSchema.parse({ ...message, autor: { id: 'p1', nome: 'Ana', usuario: 'ana' } });
+    expect(before.autor).not.toHaveProperty('bot');
+    const mention = chatMessageSchema.parse({ ...message, mencoes: [{ id: 'b1', usuario: 'assistente', bot: true }, { id: 'p1', usuario: 'ana' }] });
+    expect(mention.mencoes[0].bot).toBe(true);
+    expect(mention.mencoes[1]).not.toHaveProperty('bot');
+    expect(chatMessageSchema.safeParse({ ...message, autor: { ...message.autor, bot: 'sim' } }).success).toBe(false);
+  });
+
   it('valida a presença alterada, que só sai ao vivo', () => {
     expect(chatEventDraftSchema.safeParse({ tipo: 'presenca_alterada', dados: { id: 'p1', presenca: 'online' } }).success).toBe(true);
     expect(chatEventDraftSchema.safeParse({ tipo: 'presenca_alterada', dados: { id: 'p1', presenca: 'ocupado' } }).success).toBe(false);

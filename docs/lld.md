@@ -289,7 +289,11 @@ menções, as notificações e os contadores; a tarefa com a notificação dela.
 do commit, por publicação direta, sem tabela de saída
 ([ADR 0025](adr/0025-publicacao-direta-depois-do-commit.md)): o código que grava devolve o controle
 só depois da transação confirmada e então chama a publicação, que nunca roda dentro da transação.
-Onde a transação começa e como passa de um módulo a outro estão a definir.
+Onde a transação começa e como passa de um módulo a outro estão a definir. *Detalhe `planejado`
+(planos da F08-T04 a T06):* nos pedidos aos agentes, a transação começa no serviço que recebe o
+comando (a resposta do bot, a conexão, o registro do catálogo), e as peças de outros módulos
+recebem o `EntityManager` dela (métodos `...In(manager, ...)`), sem abrir transação própria. Quem
+abriu a transação publica os eventos depois do commit.
 
 ### Erros
 
@@ -449,9 +453,9 @@ de eventos do WebSocket estão a definir. O que já está decidido:
 | `GET /v1/conversas/:id` (API do chat) | planejada | Alteração da leitura que existe: passa a trazer `agentes_respondendo` (os bots com pedido aberto na conversa), para quem abre a conversa ou reconecta no meio do atendimento. Sempre presente, vazia quando ninguém responde: um item por pedido aberto e dentro da validade, com `pedido_id` e o agente (id da linha do bot, nome e @usuário), do pedido mais antigo ao mais novo. Antes de ler, a consulta grava como expirados os pedidos vencidos da conversa e publica o `agente_respondendo` falso deles (plano da F08-T05) |
 | `GET /v1/conversas/:id/mencionaveis` (API do chat) | planejada | Alteração da lista que existe: inclui os bots conectados em toda conversa, inclusive canal privado e conversa direta, sem os fora do catálogo, na mesma ordem por nome, com a mesma busca e o mesmo limite, contados junto com as pessoas; a lista continua em `pessoas`, e cada item ganha `tipo` (`pessoa` ou `agente`) e `cargo` (o da pessoa, ou nulo; sempre nulo no agente) |
 | `GET /v1/agentes` (API do chat) | planejada | Com sessão, para todo membro: os agentes do catálogo (id, nome, @usuário, descrição e `conectado`), sem os fora do catálogo, e `administradores` (id, nome, @usuário, cargo e presença), as duas listas ordenadas por nome. O id do agente é o da linha do bot, o mesmo do `autor` e das `mencoes`, e não o id do catálogo. É a única leitura que expõe quem administra; o Perfil continua sem o papel |
-| `PUT /v1/agentes/:id/conexao` (API do chat) | planejada | `{conectado}`, só para administrador, conferido pela sessão a cada requisição (o papel retirado vale na hora). Responde 200 com o agente, como no `GET /v1/agentes`, também quando o estado já era aquele. O papel é conferido antes do agente, para quem não administra não sondar ids. Regras em "Agentes e conexão". Erros: `somente_administrador` (403), `agente_inexistente` (404, inclusive fora do catálogo e id que não é UUID), `dados_invalidos` (400) |
+| `PUT /v1/agentes/:id/conexao` (API do chat) | planejada | `{conectado}`, só para administrador, conferido pela sessão a cada requisição (o papel retirado vale na hora). Responde 200 com o agente, como no `GET /v1/agentes`, também quando o estado já era aquele. O papel é conferido antes do agente, para quem não administra não sondar ids. Regras em "Agentes e conexão"; desconectar cancela os pedidos abertos do bot e grava os avisos na mesma transação (plano da F08-T06). Erros: `somente_administrador` (403), `agente_inexistente` (404, inclusive fora do catálogo e id que não é UUID), `dados_invalidos` (400) |
 | `GET /api/agentes` (BFF) | planejada | Repassa `GET /v1/agentes` para o SWR do navegador |
-| `PUT /v1/bot/catalogo` (API do chat) | planejada | Guard de bot. Recebe o catálogo inteiro, até `agentes por catálogo` (id do agente e @usuário no `formato do @usuário`, nome nos `limites do Perfil`, descrição no `tamanho da descrição do agente`), faz o upsert das linhas de bot e responde 204. Regras em "Agentes e conexão". Erros: `credencial_invalida` (401), `dados_invalidos` (400, inclusive id ou @usuário fora do formato, repetido no catálogo, ou com o @usuário de um membro ou de um bot de outro agente) |
+| `PUT /v1/bot/catalogo` (API do chat) | planejada | Guard de bot. Recebe o catálogo inteiro, até `agentes por catálogo` (id do agente e @usuário no `formato do @usuário`, nome nos `limites do Perfil`, descrição no `tamanho da descrição do agente`), faz o upsert das linhas de bot e responde 204. Regras em "Agentes e conexão"; o bot que sai do catálogo é desconectado como na rota de conexão, com o cancelamento e os avisos na transação do registro (plano da F08-T06). Erros: `credencial_invalida` (401), `dados_invalidos` (400, inclusive id ou @usuário fora do formato, repetido no catálogo, ou com o @usuário de um membro ou de um bot de outro agente) |
 | `POST /v1/bot/pedidos/:id/resposta` (API do chat) | planejada | Guard de bot. `{texto, desfecho}`, com `desfecho` `respondido` ou `falhou` e texto aparado, de 1 a `tamanho da mensagem` caracteres. Grava a mensagem do bot na conversa do pedido, citando a mensagem do pedido, fecha o pedido no estado do desfecho e responde 201 com a mensagem; publica `mensagem_criada` depois do commit. Repetir devolve 201 com a mensagem já gravada, mesmo com o pedido já fechado por ela, e sem publicar de novo; a repetição é conferida antes do estado. Regras em "Pedido ao agente". Erros: `credencial_invalida` (401), `pedido_inexistente` (404, inclusive id que não é UUID), `pedido_encerrado` (409, fechado por outra transição ou vencido, que a consulta grava como expirado), `dados_invalidos` (400) |
 | `POST /v1/pedidos/:id/recusa` (API do chat) | planejada | Com a sessão de quem pediu. `{motivo}`, `nao_recebido` ou `limite`; fecha o pedido como recusado e responde 204. Pedido de outra pessoa, inexistente ou id que não é UUID: `pedido_inexistente` (404); fechado ou vencido (que a consulta grava como expirado): `pedido_encerrado` (409); corpo fora do schema: `dados_invalidos` (400) |
 | `POST /v1/pedidos` (Serviço de agentes) | planejada | Credencial de serviço. Recebe o identificador, o agente (o id do catálogo), o texto do pedido, quem pediu (id, nome e as permissões de administrador e de dados) e o fuso (nome IANA). A ordem das conferências é credencial, corpo, agente e limite, para o pedido recusado antes do limite não contar nele. Aceito, responde 202 sem corpo e atende em segundo plano; acima do limite, `limite_de_pedidos` (429, com `details.segundos_restantes`), sem chamar o modelo. Erros: `credencial_invalida` (401), `dados_invalidos` (400, inclusive fuso desconhecido), `agente_inexistente` (404, fora do catálogo), `limite_de_pedidos` (429), `servico_indisponivel` (503, Redis fora) |
@@ -559,7 +563,17 @@ conexão, na linha do bot ([ADR 0026](adr/0026-conexao-do-agente-no-banco-do-cha
   conversa com pedido aberto, o próprio bot grava uma mensagem que cita o pedido e diz que foi
   desconectado e não vai responder (ação de bot do tipo aviso de desconexão). Depois do commit
   saem `agente_atualizado`, as mensagens e o `agente_respondendo` falso. Desconectar um bot já
-  desconectado é sucesso sem evento. As mensagens antigas do bot ficam.
+  desconectado é sucesso sem evento. As mensagens antigas do bot ficam. *Detalhe `planejado`
+  (plano da F08-T06):* o `UPDATE` da linha do bot vem primeiro, e a trava dele faz um envio
+  concorrente esperar ("Concorrência e idempotência"). Os pedidos abertos e vencidos do bot são
+  gravados expirados, sem aviso, e publicam só o `agente_respondendo` falso; os abertos dentro da
+  validade passam a cancelado, e cada um ganha um aviso: dois pedidos na mesma conversa geram
+  dois avisos, cada um citando a mensagem do seu pedido. O aviso diz "O <nome do bot> foi
+  desconectado e não vai responder a este pedido.", soma não lidas como a resposta ("Pedido ao
+  agente", "Resposta"), sem menção nem notificação, e é gravado em ordem de conversa e de pedido.
+  O pedido que a resposta do bot já fechou não ganha aviso; a resposta que chega depois do
+  cancelamento recebe `pedido_encerrado`. No bot que sai do catálogo, tudo isso roda na transação
+  do registro. Os eventos saem nesta ordem: `agente_atualizado`, as mensagens e o falso.
 
 ### 6.5 Pedido ao agente
 

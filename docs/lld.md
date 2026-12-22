@@ -446,7 +446,7 @@ de eventos do WebSocket estão a definir. O que já está decidido:
 | --- | --- | --- |
 | Envio de mensagem no BFF (caminho a definir) | a detalhar | Mensagem gravada e agente sem receber o pedido: "Conceitos transversais de implementação", seção "Erros". Planejado (F1-08): é a Server Action do envio. Para cada item de `pedidos` da resposta da API, chama `POST /v1/pedidos` no Serviço de agentes, todos em paralelo, com o texto da mensagem, o membro da sessão (id, nome e as duas permissões) e o fuso que o campo de mensagem manda (nome IANA do navegador); na recusa, `POST /v1/pedidos/:id/recusa`; devolve à tela os pedidos recusados, com o agente e o motivo, e os `agentes_desconectados`. Sem o membro da sessão, os pedidos são recusados como `nao_recebido` |
 | `POST /v1/conversas/:id/mensagens` (API do chat) | planejada | Alteração do envio que existe: a resposta continua sendo a mensagem e ganha `pedidos` (cada pedido criado: `id`, o identificador de pedido, e `agente`, com o id da linha do bot, nome, @usuário e `catalogo_id`, o id do agente no catálogo, que o BFF manda ao Serviço de agentes) e `agentes_desconectados` (id, nome e @usuário de cada bot desconectado mencionado), as duas na ordem do texto e sem repetição. O reenvio com o mesmo identificador de envio devolve as duas listas vazias: não gera de novo pedido nem aviso, e um segundo disparo chamaria o modelo duas vezes. Regras em "Concorrência e idempotência" e em "Pedido ao agente" |
-| `GET /v1/conversas/:id` (API do chat) | planejada | Alteração da leitura que existe: passa a trazer `agentes_respondendo` (os bots com pedido aberto na conversa), para quem abre a conversa ou reconecta no meio do atendimento |
+| `GET /v1/conversas/:id` (API do chat) | planejada | Alteração da leitura que existe: passa a trazer `agentes_respondendo` (os bots com pedido aberto na conversa), para quem abre a conversa ou reconecta no meio do atendimento. Sempre presente, vazia quando ninguém responde: um item por pedido aberto e dentro da validade, com `pedido_id` e o agente (id da linha do bot, nome e @usuário), do pedido mais antigo ao mais novo. Antes de ler, a consulta grava como expirados os pedidos vencidos da conversa e publica o `agente_respondendo` falso deles (plano da F08-T05) |
 | `GET /v1/conversas/:id/mencionaveis` (API do chat) | planejada | Alteração da lista que existe: inclui os bots conectados em toda conversa, inclusive canal privado e conversa direta, sem os fora do catálogo, na mesma ordem por nome, com a mesma busca e o mesmo limite, contados junto com as pessoas; a lista continua em `pessoas`, e cada item ganha `tipo` (`pessoa` ou `agente`) e `cargo` (o da pessoa, ou nulo; sempre nulo no agente) |
 | `GET /v1/agentes` (API do chat) | planejada | Com sessão, para todo membro: os agentes do catálogo (id, nome, @usuário, descrição e `conectado`), sem os fora do catálogo, e `administradores` (id, nome, @usuário, cargo e presença), as duas listas ordenadas por nome. O id do agente é o da linha do bot, o mesmo do `autor` e das `mencoes`, e não o id do catálogo. É a única leitura que expõe quem administra; o Perfil continua sem o papel |
 | `PUT /v1/agentes/:id/conexao` (API do chat) | planejada | `{conectado}`, só para administrador, conferido pela sessão a cada requisição (o papel retirado vale na hora). Responde 200 com o agente, como no `GET /v1/agentes`, também quando o estado já era aquele. O papel é conferido antes do agente, para quem não administra não sondar ids. Regras em "Agentes e conexão". Erros: `somente_administrador` (403), `agente_inexistente` (404, inclusive fora do catálogo e id que não é UUID), `dados_invalidos` (400) |
@@ -456,7 +456,7 @@ de eventos do WebSocket estão a definir. O que já está decidido:
 | `POST /v1/pedidos/:id/recusa` (API do chat) | planejada | Com a sessão de quem pediu. `{motivo}`, `nao_recebido` ou `limite`; fecha o pedido como recusado e responde 204. Pedido de outra pessoa, inexistente ou id que não é UUID: `pedido_inexistente` (404); fechado ou vencido (que a consulta grava como expirado): `pedido_encerrado` (409); corpo fora do schema: `dados_invalidos` (400) |
 | `POST /v1/pedidos` (Serviço de agentes) | planejada | Credencial de serviço. Recebe o identificador, o agente (o id do catálogo), o texto do pedido, quem pediu (id, nome e as permissões de administrador e de dados) e o fuso (nome IANA). A ordem das conferências é credencial, corpo, agente e limite, para o pedido recusado antes do limite não contar nele. Aceito, responde 202 sem corpo e atende em segundo plano; acima do limite, `limite_de_pedidos` (429, com `details.segundos_restantes`), sem chamar o modelo. Erros: `credencial_invalida` (401), `dados_invalidos` (400, inclusive fuso desconhecido), `agente_inexistente` (404, fora do catálogo), `limite_de_pedidos` (429), `servico_indisponivel` (503, Redis fora) |
 | Evento `agente_atualizado` (WebSocket) | planejada | Depois do commit da conexão ou da desconexão, inclusive a do bot conectado que sai do catálogo, para todos os membros, com o agente (id, nome, @usuário) e `conectado`. Entra nos eventos de reconexão |
-| Evento `agente_respondendo` (WebSocket) | planejada | Para os participantes da conversa, com a conversa, o agente e `respondendo`: verdadeiro quando o pedido abre, falso quando fecha, em qualquer estado. Só ao vivo, como o `digitando`, porque repor um "respondendo" velho seria mentira; a leitura da conversa traz `agentes_respondendo`. O `limite de membros para o "digitando"` não vale para ele |
+| Evento `agente_respondendo` (WebSocket) | planejada | Para os participantes da conversa, com a conversa, o agente e `respondendo`: verdadeiro quando o pedido abre, falso quando fecha, em qualquer estado. Só ao vivo, como o `digitando`, porque repor um "respondendo" velho seria mentira; a leitura da conversa traz `agentes_respondendo`. O `limite de membros para o "digitando"` não vale para ele. *Detalhe `planejado` (plano da F08-T05):* a carga traz também `pedido_id`, e o agente vai com id, nome e @usuário, como em `agentes_respondendo`, para o cliente acompanhar cada pedido; quem pediu também recebe, em todas as abas; sai depois do commit da transição, um por participante e pedido |
 | `POST /v1/sessoes` (API do chat) | existe | Entrar: "Sessão e login". Erros: `credenciais_invalidas` (401), `tentativas_demais` (429, com `details.segundos_restantes`), `dados_invalidos` (400) |
 | `DELETE /v1/sessoes/atual` (API do chat) | existe | Sair: apaga a sessão do cookie e devolve o `Set-Cookie` que o expira |
 | `GET /v1/eu` (API do chat) | existe | O membro da sessão. Sem sessão válida: `sessao_invalida` (401), código de toda rota com sessão |
@@ -595,7 +595,10 @@ Legenda: só o estado aberto aceita transição; os outros cinco são finais.
   expirado e responde `pedido_encerrado`, e não `pedido_inexistente`.
 - **Fechamento.** Toda transição sai de aberto por `UPDATE` condicional, e só a primeira vale; a
   ação que chega depois recebe `pedido_encerrado` e não grava nada. Cada fechamento publica
-  `agente_respondendo` falso.
+  `agente_respondendo` falso. *Detalhe `planejado` (plano da F08-T05):* a expiração também, seja
+  qual for a consulta que a grava (recusa, resposta do bot ou leitura de `agentes_respondendo`),
+  mesmo quando a consulta responde `pedido_encerrado`; sai depois do commit, e a falha de
+  publicação não desfaz a transição.
 - **Resposta.** Uma só por pedido. A mensagem do bot cita a mensagem do pedido, fica na conversa
   dele e soma não lidas para os participantes (no canal público, todos os membros; quem pediu
   também), sem menção nem notificação, inclusive na conversa direta. *Detalhe `planejado` (plano da
@@ -746,7 +749,16 @@ identificador), e o `conversa_visivel` faz o `web` reler a lateral.
 - O indicador do agente vem de `agentes_respondendo` e do `agente_respondendo`, e não do
   `digitando`. Some no evento falso, na chegada da mensagem do bot ou, por segurança, ao fim da
   `validade do identificador de pedido`, contada no cliente. O indicador e a resposta do agente são
-  anunciados numa região `aria-live` educada.
+  anunciados numa região `aria-live` educada. *Detalhe `planejado` (plano da F08-T05):* o cliente
+  guarda os pedidos abertos por conversa, pelo `pedido_id`; a validade conta do momento em que o
+  cliente soube do pedido (evento ou leitura), e não do `created_at`, para não depender do relógio
+  do navegador. Cada leitura da conversa (abertura, atualização e a releitura de toda reconexão)
+  troca os pedidos da conversa pelos de `agentes_respondendo`. A mensagem do bot tira todos os
+  pedidos daquele agente na conversa. O texto vai na linha e no componente do "digitando"
+  ("Assistente está digitando…"; dois agentes, "A e B estão digitando…"; mais, "Há N agentes
+  digitando…") e, enquanto algum agente responde, toma o lugar do aviso das pessoas. A chegada da
+  mensagem do bot pelo evento, na conversa aberta, é anunciada como "<nome> respondeu." numa
+  segunda região educada, só para leitor de tela.
 - Os erros ao lado da mensagem (não recebeu, limite de pedidos, agente desconectado) só aparecem
   para quem enviou, não são gravados e somem ao recarregar. O de agente desconectado traz os nomes
   dos administradores do `GET /api/agentes`, lidos do mesmo SWR, sem leitura própria, e sem quem
@@ -780,7 +792,7 @@ identificador), e o `conversa_visivel` faz o `web` reler a lateral.
 | Tentativas de login e janela | 5 erradas seguidas; espera de 15 minutos (PRD da F1-01) | API do chat | Constantes `LOGIN_MAX_FAILURES` e `LOGIN_WAIT_MS`, no mesmo arquivo |
 | Teto de tentativas de entrar por IP | 30 em 15 minutos | API do chat | Constantes `LOGIN_IP_CEILING` e `LOGIN_IP_CEILING_WINDOW_MS`, no mesmo arquivo |
 | Regra da senha | Mínimo de 8 caracteres, com uma maiúscula, uma minúscula, um número e um símbolo (PRD da F1-01) | API do chat | Função `missingPasswordRules`, em `apps/chat-api/src/accounts/password-rule.ts` |
-| Validade do identificador de pedido | 2 minutos (spec da F1-08) | API do chat e `web` (o sumiço do indicador do agente) | Constante `AGENT_REQUEST_VALIDITY_MS`, em `apps/chat-api/src/config/values.ts` (planejada, plano da F08-T03), e cópia no `web` (planejada) |
+| Validade do identificador de pedido | 2 minutos (spec da F1-08) | API do chat e `web` (o sumiço do indicador do agente) | Constante `AGENT_REQUEST_VALIDITY_MS`, em `apps/chat-api/src/config/values.ts` (planejada, plano da F08-T03), e a cópia `AGENT_REQUEST_VALIDITY_MS` em `apps/web/src/lib/agent-activity.ts` (planejada, plano da F08-T05) |
 | Retenção dos eventos de reconexão | 15 minutos (PRD da FD-03) | API do chat (Redis) | Constante `RECONNECT_RETENTION_MS`, em `apps/chat-api/src/config/values.ts` |
 | Intervalo de conferência das sessões das conexões | 2 segundos; sustenta o fechamento em até 5 s (PRD da FD-03) | API do chat | Constante `SESSION_CHECK_INTERVAL_MS`, no mesmo arquivo |
 | Tempo limite da consulta ao Banco de negócio | A definir | Serviço de agentes e Worker | A definir |

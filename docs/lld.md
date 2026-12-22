@@ -1,6 +1,6 @@
 # LLD — Full Cycle Chat
 
-2026-12-18 · Luiz Carlos · Status: rascunho · HLD: [hld.md](hld.md)
+2026-12-22 · Luiz Carlos · Status: rascunho · HLD: [hld.md](hld.md)
 
 **Onde mora cada fato**
 
@@ -14,7 +14,7 @@
 | Contrato REST da API do chat | `apps/chat-api/openapi.json`, gerado pelo `@nestjs/swagger` (`pnpm openapi`); o teste E2E falha quando ele fica velho |
 | Contrato REST do Serviço de agentes | `apps/agents/openapi.json`, gerado pelo FastAPI (`uv run openapi`); o teste falha quando ele fica velho |
 | Catálogo de códigos de erro | Os snapshots OpenAPI, como enum na resposta de erro de cada rota (`apps/chat-api`: existe; os outros projetos, planejado) |
-| Eventos do WebSocket | Schemas Zod e tipos em `packages/chat-events/` (`diagnostico`, `mensagem_criada`, `conversa_visivel`, `pronto` e `perdido` existem, `contagem_atualizada` e `digitando` existem, `mensagem_editada` e `mensagem_apagada` existem, `notificacao_criada`, `notificacao_atualizada`, `notificacao_removida` e `notificacoes_lidas` existem; os outros, com as funcionalidades que os emitem) |
+| Eventos do WebSocket | Schemas Zod e tipos em `packages/chat-events/` (`diagnostico`, `mensagem_criada`, `conversa_visivel`, `pronto` e `perdido` existem, `contagem_atualizada` e `digitando` existem, `mensagem_editada` e `mensagem_apagada` existem, `notificacao_criada`, `notificacao_atualizada`, `notificacao_removida` e `notificacoes_lidas` existem; `agente_atualizado` e `agente_respondendo` planejados (F1-08); os outros, com as funcionalidades que os emitem) |
 | Schema do Banco do chat | `apps/chat-api/migrations/`, migrações do TypeORM |
 | Schema do Banco dos agentes | A definir |
 | Schema do Banco de negócio | Script de carga em `apps/agents/scripts/` (planejado) |
@@ -66,9 +66,13 @@ docs/             HLD, LLD, ADRs, brief
 | HTTP do Serviço de agentes | FastAPI próprio, com as rotas chamando o `Runner` do ADK | A definir |
 | Gerenciador do projeto Python | uv | A definir |
 | Fila de pedidos demorados | A definir | — |
-| Acesso ao modelo, trocável por configuração (HLD, seção 2) | A definir | — |
+| Acesso ao modelo, trocável por configuração (HLD, seção 2) | `LiteLlm` do ADK nos três provedores, com `litellm>=1.84` | Um caminho só: trocar de provedor é trocar o valor de `MODEL` e da chave, sem código. A versão mínima vem do alerta de segurança do ADK sobre as versões 1.82.7 e 1.82.8 do LiteLLM. A chave sai do `Settings` e é passada ao `LiteLlm`, porque só o módulo de configuração lê o ambiente ("Configuração") |
+| Sessões do ADK no pedido comum de uma rodada (F1-08) | `InMemorySessionService`, uma sessão por pedido, descartada no fim | O pedido da F1-08 não continua depois da resposta; a sessão gravada entra com a pergunta pendente (F1-12) |
+| Cliente HTTP do Serviço de agentes para a API do chat | `httpx`, assíncrono | Já vem com o ecossistema do FastAPI e tem cliente assíncrono com tempo limite por chamada |
+| Cliente do Redis no Serviço de agentes | `redis` (`redis.asyncio`) | Cliente oficial, assíncrono, para o contador de pedidos |
+| Dublês nos testes do projeto Python | `fakeredis` e `respx` | Os testes do `agents` rodam sem outro serviço ("Ambiente de desenvolvimento"): o `fakeredis` faz o papel do Redis, e o `respx` o da API do chat no `httpx` |
 | Geração do PDF | A definir | — |
-| Acesso ao Banco dos agentes e migrações | A definir | — |
+| Acesso ao Banco dos agentes e migrações | A definir (necessário a partir da F1-12) | — |
 | Validação de entrada e das variáveis de ambiente, nos projetos TypeScript | Zod | Standard Schema: o mesmo tipo de schema no pipe do Nest, no `ConfigModule` e nas Server Actions do `web` |
 | Validação das variáveis de ambiente, no projeto Python | pydantic-settings | Padrão do ecossistema FastAPI: um `BaseSettings` tipado, validado pelo Pydantic que o FastAPI já usa |
 | Lint, formatação, tipos e testes do projeto Python | ruff, mypy (estrito) e pytest com pytest-asyncio | A definir |
@@ -82,10 +86,10 @@ docs/             HLD, LLD, ADRs, brief
 Os tipos de peça de cada aplicação, o que cada tipo pode chamar e o diagrama das dependências
 permitidas estão a definir, assim como os módulos de domínio da API do chat e do projeto `web`.
 No projeto `agents`, cada agente é um subpacote de `src/agents_service/agents/`
-([ADR 0008](adr/0008-agentes-como-modulos.md)), com tudo o que é só dele; a estrutura interna
+([ADR 0026](adr/0026-conexao-do-agente-no-banco-do-chat.md)), com tudo o que é só dele; a estrutura interna
 está em `.claude/rules/adk.md`. O código usado por mais de um agente fica fora de `agents/`, em
-módulos irmãos dentro de `agents_service/`. O que já vale vem do HLD: o BFF dispara o agente
-([ADR 0009](adr/0009-bff-dispara-agente.md)), o agente grava pela API do chat como bot
+módulos irmãos dentro de `agents_service/`. O que já vale vem do HLD: a API do chat reconhece o
+pedido e o BFF o dispara ([ADR 0027](adr/0027-api-do-chat-reconhece-o-pedido.md)), o agente grava pela API do chat como bot
 ([ADR 0010](adr/0010-agente-grava-como-bot.md)) e o Worker nunca chama o modelo (HLD, seção 5).
 
 ### Integrações externas
@@ -144,11 +148,17 @@ Situação de todas: `planejada`.
 
 | Operação | Recebe | Devolve | Garante |
 | --- | --- | --- | --- |
-| Conferir e contar pedido | Pessoa | Permitido ou negado | Nega acima do `limite de pedidos por pessoa` |
+| Conferir e contar pedido | Pessoa | Permitido, ou negado com os segundos até a virada da janela | Nega acima do `limite de pedidos por pessoa`. Janela fixa de um minuto: `INCR` na chave da pessoa e do minuto, com `EXPIRE` de 60 s na primeira contagem |
 | Somar custo | Pedido e custo | Se o teto foi atingido | Compara com o `teto de custo por pedido` |
 
 Com o Redis fora, as operações de contadores falham e o pedido é recusado (HLD, seção 8, "Erros,
 novas tentativas e idempotência").
+
+**Provedor do modelo (LiteLLM)** — usado pelo Serviço de agentes (HLD 6.3).
+
+| Operação | Recebe | Devolve | Garante |
+| --- | --- | --- | --- |
+| Gerar resposta | Instruções do agente, texto do pedido e teto de tokens de saída | Texto e custo da chamada | Desiste depois do `tempo limite da chamada ao modelo`; erro ou tempo esgotado viram o desfecho `falhou` ("Pedido ao agente"). Nunca há resposta simulada: o modelo falso (`MODEL=teste/eco`) só é aceito com `AGENTS_ENV=test`, e o `Settings` recusa a subida com ele em qualquer outro ambiente |
 
 ## 3. Conceitos transversais de implementação
 
@@ -184,9 +194,16 @@ novas tentativas e idempotência").
   `ConversationEvents`: o canal público alcança todos os membros, e o canal privado e a conversa direta, só os
   participantes. Quem não participa recebe a mesma resposta de uma conversa que não existe, para que a
   resposta não revele que o canal privado existe. Canal público não exige convite.
-- **Credenciais de bot e de serviço:** a forma (um segredo por processo ou por agente) está a
-  definir. Toda ação de bot leva o identificador de pedido
-  ([ADR 0011](adr/0011-identificador-de-pedido.md)).
+- **Credenciais de bot e de serviço (F1-08, `planejada`):** segredos compartilhados, enviados no
+  `Authorization: Bearer` e comparados em tempo constante.
+  - *Credencial de serviço* (`SERVICE_TOKEN`): o BFF a apresenta ao Serviço de agentes, que recusa
+    qualquer outra chamada com `credencial_invalida` (401).
+  - *Credencial de bot* (`BOT_TOKEN`): uma por processo, e não por agente (o Serviço de agentes; o
+    Worker ganha a dele na FD-05). Um guard de bot da API do chat, separado da sessão, cobre só as
+    rotas `/v1/bot/`, e a sessão não abre nenhuma delas. O processo não escolhe em nome de qual
+    agente grava: a API deduz o agente e quem pediu do identificador de pedido
+    ([ADR 0011](adr/0011-identificador-de-pedido.md)), que toda ação de bot leva, menos o registro
+    do catálogo.
 - **Dados de negócio no tempo real:** uma mensagem marcada "dados de negócio" é emitida pelo
   WebSocket pessoa a pessoa. Quem tem permissão de dados recebe o evento com o conteúdo; os outros
   membros recebem o evento com a versão bloqueada. O evento guardado nos eventos de reconexão
@@ -201,7 +218,7 @@ novas tentativas e idempotência").
   o conflito: se o identificador já existe, a API devolve a mensagem já gravada, com o mesmo
   status de sucesso, e não gera de novo menções, notificações, contadores nem eventos.
 - **Ação de bot:** unicidade em (identificador de pedido, tipo de ação). Tipos: resposta, pergunta
-  ao usuário, aviso de início, entrega do PDF, criação de tarefa. A repetição devolve o que já foi
+  ao usuário, aviso de início, entrega do PDF, criação de tarefa, aviso de desconexão. A repetição devolve o que já foi
   gravado, sem nova mensagem, tarefa ou notificação.
 - **Contadores de não lidas e de menções:** um registro por pessoa e conversa, somado de forma
   atômica na transação da mensagem (incremento no próprio `UPDATE`, sem ler antes) e zerado quando
@@ -234,6 +251,16 @@ novas tentativas e idempotência").
   - *Contra a leitura:* edição, exclusão e leitura travam a linha do contador, então a leitura
     que roda depois não conta a mensagem apagada e a exclusão que roda depois desconta só de quem
     não leu.
+  - *Alteração `planejada` (F1-08), agentes:* a extração também casa o @usuário dos bots, em
+    qualquer conversa, sem exigir participação. O bot **conectado** ganha a linha de menção, que não
+    soma contador nem cria notificação, e um pedido por bot na mesma transação ("Pedido ao agente").
+    O @ do bot **desconectado** fica como texto, sem menção nem pedido, e volta na resposta do envio
+    em `agentes_desconectados`. A edição não cria nem cancela pedido, e a exclusão não apaga a
+    resposta. A mensagem de bot não passa pela extração.
+- **Pedido (F1-08, `planejada`).** Toda saída do estado aberto é um `UPDATE` condicional em
+  `estado = aberto`: a resposta do bot, a recusa do BFF, a desconexão e a expiração disputam a
+  mesma linha, e só a primeira vale. Quem perde recebe `pedido_encerrado` e não grava nada. A
+  desconexão fecha os pedidos e grava os avisos na transação que desconecta o bot.
 
 - **Notificações (F1-06, `existe`).** Uma por (pessoa, mensagem), criada na transação da
   mensagem para quem é mencionado e para o outro participante da conversa direta; o autor nunca é
@@ -242,7 +269,9 @@ novas tentativas e idempotência").
   menção. A exclusão remove as da mensagem. Ficam lidas quando a leitura da conversa alcança a
   mensagem (na mesma transação), no clique ou em marcar tudo, que alcança as existentes até a mais
   recente que o cliente informa e não toca o estado de leitura. O trecho é montado na leitura, e a
-  edição e a exclusão reescrevem o dos eventos guardados.
+  edição e a exclusão reescrevem o dos eventos guardados. *Alteração `planejada` (F1-08):* o bot
+  nunca é notificado, e a mensagem de bot não cria notificação; ela soma `nao_lidas` para os
+  outros participantes como qualquer mensagem.
 
 ### Transações
 
@@ -264,7 +293,10 @@ Onde a transação começa e como passa de um módulo a outro estão a definir.
   framework, nesse corpo. No Serviço de agentes, quem traduz está a definir.
 - **Mensagem gravada, mas o Serviço de agentes não recebeu o pedido** (HLD 6.3): o BFF responde
   sucesso, com a mensagem gravada e um campo que diz que o agente não recebeu o pedido. A tela
-  mostra a mensagem enviada e um aviso de erro do agente ao lado.
+  mostra a mensagem enviada e um aviso de erro do agente ao lado. *Detalhe `planejado` (F1-08):*
+  o disparo desiste depois do `tempo limite do disparo ao Serviço de agentes`, e o BFF recusa o
+  pedido na API do chat com o motivo `nao_recebido`. A recusa por `limite_de_pedidos` (429) segue o
+  mesmo caminho, com o motivo `limite`, e o aviso ao lado da mensagem muda de texto.
 
 ### Logs
 
@@ -316,17 +348,19 @@ exigem estão em "Conceitos transversais de implementação", seção "Concorrê
 | Chat | Tentativas de entrar (e-mail normalizado e IP, erros seguidos, fim da espera), do limite de tentativas (HLD 6.1) | existe |
 | Chat | Conversas, numa tabela só com o tipo (canal público, canal privado ou direta), e participantes (só no canal privado e na conversa direta: o canal público não os grava). Nome do canal único sem diferenciar maiúsculas, valendo entre público e privado; um par de membros só tem uma conversa direta, pela chave `menorId:maiorId` | existe |
 | Chat | Mensagens (texto, autor pessoa, conversa) | existe |
-| Chat | Mensagens: autor bot e marca "dados de negócio" | a detalhar |
+| Chat | Pessoas: `tipo` (`membro` ou `bot`, padrão `membro`). O bot é a linha de um agente do catálogo ([ADR 0026](adr/0026-conexao-do-agente-no-banco-do-chat.md)), com o id do agente no catálogo (único), nome, @usuário, descrição, `conectado` (padrão falso) e a marca "fora do catálogo"; não tem e-mail, senha nem sessão, e por isso e-mail e hash de senha passam a aceitar vazio só no bot. Fica de fora da busca de pessoas, da presença, do comando `contas`, dos contadores e das notificações. A unicidade do @usuário vale entre membros e bots | planejada |
+| Chat | Mensagens: autor bot (a linha do bot em pessoas) | planejada |
+| Chat | Mensagens: marca "dados de negócio" | a detalhar |
 | Chat | Mensagens: edição, citação (só de mensagem da mesma conversa) e exclusão, que zera o texto e mantém a linha | existe |
 | Chat | Menções: uma linha por (mensagem, pessoa mencionada), única na dupla, removida com a pessoa e quando a mensagem é apagada ou a menção sai na edição. É a fonte do contador de menções e da notificação da F1-06 | existe |
 | Chat | Estado de leitura, por pessoa e conversa: posição de leitura (a última mensagem lida), contador de não lidas e contador de menções, nunca negativos. Regras em "Concorrência e idempotência" | existe |
 | Chat | Notificações: uma linha por (pessoa, mensagem), única na dupla, com as marcas de menção e de conversa direta e o momento da leitura; sem o texto. Regras em "Concorrência e idempotência" | existe |
 | Chat | Pessoas: emoji de status (opcional) e marca de ausente manual (F1-07) | existe |
 | Chat | Tarefas | a detalhar |
-| Chat | Pedidos aos agentes e ações de bot | a detalhar |
+| Chat | Pedidos aos agentes: o id é o identificador de pedido; mensagem, bot, quem pediu, conversa, estado, motivo da recusa, `created_at` e momento do fechamento. Um por (mensagem, bot). Estados em "Pedido ao agente" | planejada |
+| Chat | Ações de bot: unicidade em (pedido, tipo), regra em "Concorrência e idempotência"; os tipos da F1-08 são resposta e aviso de desconexão | planejada |
 | Chat | Perguntas pendentes | a detalhar |
 | Chat | Referência ao PDF de uma mensagem | a detalhar |
-| Agentes | Registro de agentes conectados | a detalhar |
 | Agentes | Sessões do ADK | criadas pelo ADK |
 | Negócio | Dados de vendas | dono: script de carga |
 
@@ -371,7 +405,9 @@ exigem estão em "Conceitos transversais de implementação", seção "Concorrê
   cliente destacar só as reais; o trecho de `citacao` tem até `tamanho do trecho da citação`
   caracteres e é montado na leitura, a partir do texto atual da citada; mensagem apagada traz texto
   vazio e nenhuma menção. O envio aceita `citacao_id`, de mensagem da mesma conversa e não
-  apagada; do contrário, `dados_invalidos` (400).
+  apagada; do contrário, `dados_invalidos` (400). *Alteração `planejada` (F1-08):* o `autor` ganha
+  a marca `bot`, opcional para repor eventos antigos sem erro, e `mencoes` passa a trazer também
+  os bots mencionados, com a mesma marca.
 
 **Índice das rotas**
 
@@ -380,7 +416,19 @@ de eventos do WebSocket estão a definir. O que já está decidido:
 
 | Método e caminho | Situação | Comportamento |
 | --- | --- | --- |
-| Envio de mensagem no BFF (caminho a definir) | a detalhar | Mensagem gravada e agente sem receber o pedido: "Conceitos transversais de implementação", seção "Erros" |
+| Envio de mensagem no BFF (caminho a definir) | a detalhar | Mensagem gravada e agente sem receber o pedido: "Conceitos transversais de implementação", seção "Erros". Planejado (F1-08): para cada item de `pedidos` da resposta da API, chama `POST /v1/pedidos` no Serviço de agentes e, na recusa, `POST /v1/pedidos/:id/recusa`; devolve à tela os pedidos recusados, com o motivo, e os `agentes_desconectados` |
+| `POST /v1/conversas/:id/mensagens` (API do chat) | planejada | Alteração do envio que existe: a resposta passa a trazer `pedidos` (id e agente de cada pedido criado) e `agentes_desconectados` (nome e @usuário). Regras em "Concorrência e idempotência" e em "Pedido ao agente" |
+| `GET /v1/conversas/:id` (API do chat) | planejada | Alteração da leitura que existe: passa a trazer `agentes_respondendo` (os bots com pedido aberto na conversa), para quem abre a conversa ou reconecta no meio do atendimento |
+| `GET /v1/conversas/:id/mencionaveis` (API do chat) | planejada | Alteração da lista que existe: inclui os bots conectados em toda conversa, inclusive canal privado e conversa direta, na mesma ordem por nome e com a mesma busca; cada item ganha `tipo` (`pessoa` ou `agente`) e o cargo das pessoas |
+| `GET /v1/agentes` (API do chat) | planejada | Com sessão, para todo membro: os agentes do catálogo (id, nome, @usuário, descrição e `conectado`), sem os fora do catálogo, e `administradores` (id, nome, @usuário e cargo). É a única leitura que expõe quem administra; o Perfil continua sem o papel |
+| `PUT /v1/agentes/:id/conexao` (API do chat) | planejada | `{conectado}`, só para administrador, conferido pela sessão. Regras em "Agentes e conexão". Erros: `somente_administrador` (403), `agente_inexistente` (404, inclusive fora do catálogo), `dados_invalidos` (400) |
+| `GET /api/agentes` (BFF) | planejada | Repassa `GET /v1/agentes` para o SWR do navegador |
+| `PUT /v1/bot/catalogo` (API do chat) | planejada | Guard de bot. Recebe o catálogo inteiro (id do agente, nome, @usuário e descrição) e faz o upsert das linhas de bot. Regras em "Agentes e conexão". Erros: `credencial_invalida` (401), `dados_invalidos` (400, inclusive @usuário fora do formato ou de um membro) |
+| `POST /v1/bot/pedidos/:id/resposta` (API do chat) | planejada | Guard de bot. `{texto, desfecho}`, com `desfecho` `respondido` ou `falhou` e texto aparado até `tamanho da mensagem`. Grava a mensagem do bot na conversa do pedido, citando o pedido, fecha o pedido no estado do desfecho e publica depois do commit; repetir devolve a mensagem já gravada. Erros: `credencial_invalida` (401), `pedido_inexistente` (404), `pedido_encerrado` (409), `dados_invalidos` (400) |
+| `POST /v1/pedidos/:id/recusa` (API do chat) | planejada | Com a sessão de quem pediu. `{motivo}`, `nao_recebido` ou `limite`; fecha o pedido como recusado. Pedido de outra pessoa ou inexistente: `pedido_inexistente` (404); fechado: `pedido_encerrado` (409) |
+| `POST /v1/pedidos` (Serviço de agentes) | planejada | Credencial de serviço. Recebe o identificador, o agente, o texto do pedido, quem pediu (id, nome e permissões) e o fuso. Confere o limite na hora: aceito, responde 202 e atende em segundo plano; acima do limite, `limite_de_pedidos` (429, com `details.segundos_restantes`), sem chamar o modelo. Agente fora do catálogo: `agente_inexistente` (404). Sem credencial: `credencial_invalida` (401) |
+| Evento `agente_atualizado` (WebSocket) | planejada | Depois do commit da conexão ou da desconexão, para todos os membros, com o agente (id, nome, @usuário) e `conectado`. Entra nos eventos de reconexão |
+| Evento `agente_respondendo` (WebSocket) | planejada | Para os participantes da conversa, com a conversa, o agente e `respondendo`: verdadeiro quando o pedido abre, falso quando fecha, em qualquer estado. Só ao vivo, como o `digitando`, porque repor um "respondendo" velho seria mentira; a leitura da conversa traz `agentes_respondendo`. O `limite de membros para o "digitando"` não vale para ele |
 | `POST /v1/sessoes` (API do chat) | existe | Entrar: "Sessão e login". Erros: `credenciais_invalidas` (401), `tentativas_demais` (429, com `details.segundos_restantes`), `dados_invalidos` (400) |
 | `DELETE /v1/sessoes/atual` (API do chat) | existe | Sair: apaga a sessão do cookie e devolve o `Set-Cookie` que o expira |
 | `GET /v1/eu` (API do chat) | existe | O membro da sessão. Sem sessão válida: `sessao_invalida` (401), código de toda rota com sessão |
@@ -414,9 +462,8 @@ de eventos do WebSocket estão a definir. O que já está decidido:
 
 ## 6. Estados e regras
 
-As subseções desta parte (pedido ao agente, pergunta pendente, mensagem, consulta a dados de
-negócio, limite de pedidos e teto de custo) e as regras de cada uma estão a definir. As regras já
-decididas ficam abaixo.
+As subseções de pergunta pendente, mensagem e consulta a dados de negócio, e a resposta a uma
+pergunta (pedido novo ou continuação), estão a definir. As regras já decididas ficam abaixo.
 
 ### 6.1 Tarefa
 
@@ -466,13 +513,84 @@ casos, ausente. A marca manual é gravada, vale em todos os navegadores e só el
 calculado em memória pela API, que roda numa instância só (HLD, seção 6.2): ao reiniciar, quem
 reconecta volta a disponível. Não há detecção de inatividade.
 
+### 6.4 Agentes e conexão
+
+Situação `planejada` (F1-08). O catálogo mora no código do Serviço de agentes, e o estado de
+conexão, na linha do bot ([ADR 0026](adr/0026-conexao-do-agente-no-banco-do-chat.md)).
+
+- **Registro do catálogo.** A cada subida, o Serviço de agentes manda o catálogo inteiro. Agente
+  novo vira linha de bot desconectada; agente que já existe tem nome, @usuário e descrição
+  atualizados, sem mudar a conexão. Bot que não veio no catálogo ganha a marca "fora do catálogo":
+  sai da lista de agentes, não pode ser conectado e, se estava conectado, é desconectado como
+  abaixo. Se ele volta ao catálogo, perde a marca e continua desconectado. Registrar o mesmo
+  catálogo de novo não muda nada nem publica.
+- **Conectar.** Só administrador. O bot passa a conectado e sai `agente_atualizado` para todos.
+  Conectar um bot já conectado é sucesso sem evento.
+- **Desconectar.** Só administrador, e o mesmo efeito vale para o bot que sai do catálogo. Numa
+  transação só: o bot passa a desconectado; os pedidos abertos dele passam a cancelado; em cada
+  conversa com pedido aberto, o próprio bot grava uma mensagem que cita o pedido e diz que foi
+  desconectado e não vai responder (ação de bot do tipo aviso de desconexão). Depois do commit
+  saem `agente_atualizado`, as mensagens e o `agente_respondendo` falso. Desconectar um bot já
+  desconectado é sucesso sem evento. As mensagens antigas do bot ficam.
+
+### 6.5 Pedido ao agente
+
+Situação `planejada` (F1-08), para o pedido comum de uma rodada. A continuação depois de uma
+pergunta pendente está a definir (F1-12).
+
+**Estados do pedido ao agente**
+
+```mermaid
+stateDiagram-v2
+  [*] --> aberto: mensagem menciona um bot conectado
+  aberto --> respondido: bot grava a resposta (desfecho respondido)
+  aberto --> falhou: bot grava "não consegui" (desfecho falhou)
+  aberto --> recusado: BFF recusa (motivo nao_recebido ou limite)
+  aberto --> cancelado: o bot é desconectado
+  aberto --> expirado: consulta depois da validade
+  respondido --> [*]: fechado
+  falhou --> [*]: fechado
+  recusado --> [*]: fechado
+  cancelado --> [*]: fechado
+  expirado --> [*]: fechado
+```
+
+Legenda: só o estado aberto aceita transição; os outros cinco são finais.
+
+- **Abertura.** Na transação da mensagem, um pedido por bot conectado mencionado ("Concorrência e
+  idempotência"). Sai `agente_respondendo` verdadeiro para os participantes depois do commit.
+- **Validade.** O pedido aberto há mais que a `validade do identificador de pedido` conta como
+  expirado. Não há rotina: a expiração é gravada quando alguém consulta o pedido (ação de bot,
+  recusa, leitura de `agentes_respondendo`) e conta como fechamento.
+- **Fechamento.** Toda transição sai de aberto por `UPDATE` condicional, e só a primeira vale; a
+  ação que chega depois recebe `pedido_encerrado` e não grava nada. Cada fechamento publica
+  `agente_respondendo` falso.
+- **Resposta.** Uma só por pedido. A mensagem do bot cita o pedido, fica na conversa dele e soma
+  não lidas para os outros participantes, sem menção nem notificação.
+- **Quem pediu e qual agente** vêm do pedido, e não do bot que chama ("Segurança").
+
+### 6.6 Limite de pedidos e teto de custo
+
+Situação `planejada` (F1-08). Os números estão em "Valores e configuração".
+
+- **Limite.** Conferido na hora, na rota de pedidos do Serviço de agentes, antes de qualquer
+  chamada ao modelo (integração "Contadores"). Acima do `limite de pedidos por pessoa`, a rota
+  responde `limite_de_pedidos` com os segundos até a virada da janela, e quem pediu vê o erro ao
+  lado da mensagem. Com o Redis fora, a rota recusa com o motivo `nao_recebido`.
+- **Teto de custo.** No pedido comum, uma chamada ao modelo, com o teto de tokens de saída do
+  `teto de custo por pedido`. Se o custo informado pelo LiteLLM passa do teto, a resposta é
+  descartada, o agente grava "não consegui atender" (desfecho falhou) e o log registra o teto
+  atingido.
+
 ## 7. Processos de segundo plano
 
 | Tarefa | Disparo | O que faz | Na falha | Situação |
 | --- | --- | --- | --- | --- |
 | Relatório em PDF (Worker) | Pedido na fila (HLD 6.5) | HLD 6.5 | Nova tentativa até `tentativas do Worker`; esgotadas, grava "não consegui" (HLD 6.5) | a detalhar |
+| Registro do catálogo (Serviço de agentes) | Subida do processo | `PUT /v1/bot/catalogo` ("Agentes e conexão") | Tenta de novo com espera crescente; até registrar, a conferência de saúde não dá o serviço como pronto | planejada |
+| Atendimento do pedido comum (Serviço de agentes) | Pedido aceito pela rota de pedidos | Roda o agente com o texto do pedido e grava a resposta pela rota de bot | Erro ou tempo esgotado do modelo e teto de custo atingido gravam "não consegui" (desfecho falhou); `pedido_encerrado` descarta a resposta e vai para o log | planejada |
 
-Sessões vencidas não têm rotina: cada sessão nova apaga as vencidas, e uma tentativa de entrar
+Pedidos expirados não têm rotina: expiram na consulta ("Pedido ao agente"). Sessões vencidas não têm rotina: cada sessão nova apaga as vencidas, e uma tentativa de entrar
 vencida é sobrescrita na próxima tentativa com a mesma chave. A idempotência da tarefa (chave no
 S3 e entrega única) e outras rotinas (retenção dos PDFs, perguntas pendentes vencidas) estão a
 definir.
@@ -491,7 +609,8 @@ definir.
 | `/atividade` | Sessão | Notificações, nas abas Todas, Menções, Mensagens diretas e Tarefas, com as não lidas de cada uma | Abrir a mensagem; marcar tudo como lido; concluir e reabrir tarefa (F1-10) | existe |
 | `/pessoas/[id]` | Sessão | Perfil de qualquer membro, pelo id e não pelo @usuário, para o link não quebrar se a operação trocar o @usuário | Abrir conversa direta, menos no próprio Perfil. O próprio Perfil se edita, e a presença se muda, pelo menu do usuário | existe |
 | Diálogo na lateral, aberto pela seção "Conversas diretas" | Sessão | Busca de pessoas, por `GET /api/pessoas` no BFF, com SWR | Abrir conversa direta ou o Perfil; substitui o seletor de membros da F1-02 | existe |
-| A definir | Sessão; conectar e desconectar só para administrador | Agentes e estado de conexão | Conectar e desconectar agente | a detalhar |
+| Seção "Agentes" da lateral e diálogo "Agentes", aberto por ela | Sessão; conectar e desconectar só para administrador | Os agentes conectados, na lateral; no diálogo, `GET /api/agentes` com SWR, com os administradores | Conectar e desconectar, por Server Action, com o diálogo "Desconectar agente" antes de desconectar; quem não administra só vê. A ação da lateral muda com o papel e o estado (design system, "SidebarAction (Agentes)") | planejada |
+| `/conversas/[id]`: agentes na conversa | Sessão | `agentes_respondendo` da conversa e o evento `agente_respondendo` | Agente na lista de `@`, com o avatar e a marca de agente; mensagem do bot com citar e copiar, sem editar nem apagar; "Assistente está digitando…" no lugar do "digitando"; erros ao lado da mensagem para quem enviou (não recebeu, limite de pedidos, agente desconectado) | planejada |
 
 **Leituras e tempo real.** A página carrega pelos Server Components. No cliente, o SWR guarda as
 leituras que o tempo real altera (mensagens, não lidas, notificações), e cada evento do WebSocket
@@ -572,21 +691,36 @@ identificador), e o `conversa_visivel` faz o `web` reler a lateral.
 **Reação a erros da API.** 401: "Sessão no cliente". Mensagem gravada com erro do agente:
 "Conceitos transversais de implementação", seção "Erros".
 
+**Agentes no cliente (F1-08, `planejada`).**
+
+- A lista de agentes e os administradores ficam no SWR; `agente_atualizado` atualiza a lateral, o
+  diálogo e a lista de `@` sem nova requisição.
+- O indicador do agente vem de `agentes_respondendo` e do `agente_respondendo`, e não do
+  `digitando`. Some no evento falso, na chegada da mensagem do bot ou, por segurança, ao fim da
+  `validade do identificador de pedido`, contada no cliente. O indicador e a resposta do agente são
+  anunciados numa região `aria-live` educada.
+- Os erros ao lado da mensagem (não recebeu, limite de pedidos, agente desconectado) só aparecem
+  para quem enviou, não são gravados e somem ao recarregar. O de agente desconectado traz os nomes
+  dos administradores do `GET /api/agentes`; sem administrador, fala na operação.
+
 ## 9. Valores e configuração
 
 **Valores de regra**
 
 | Nome | Valor | Onde vale | Constante ou variável |
 | --- | --- | --- | --- |
-| Limite de pedidos por pessoa | 10 por minuto (brief, RNF "Custo") | Serviço de agentes | A definir |
-| Teto de custo por pedido | A definir | Serviço de agentes | A definir |
+| Limite de pedidos por pessoa | 10 por minuto, em janela fixa (brief, RNF "Custo") | Serviço de agentes | Constante (planejada, spec da F1-08) |
+| Teto de custo por pedido | US$ 0,01, com uma chamada ao modelo e até 500 tokens de saída no pedido comum (brief, "Custo por pedido"; spec da F1-08) | Serviço de agentes | Constante (planejada) |
+| Tempo limite do disparo ao Serviço de agentes | 3 segundos (spec da F1-08) | `web` (BFF) | Constante (planejada) |
+| Tempo limite da chamada ao modelo | 20 segundos (spec da F1-08) | Serviço de agentes | Constante (planejada) |
+| Tempo limite das rotas de bot | 5 segundos por chamada à API do chat (spec da F1-08) | Serviço de agentes | Constante (planejada) |
 | Tentativas do Worker | A definir | Worker | A definir |
 | Validade da URL do PDF | A definir | API do chat | A definir |
 | Duração da sessão | 30 dias sem uso (PRD da F1-01) | API do chat | Constante `SESSION_DURATION`, em `apps/chat-api/src/config/values.ts` |
 | Tentativas de login e janela | 5 erradas seguidas; espera de 15 minutos (PRD da F1-01) | API do chat | Constantes `LOGIN_MAX_FAILURES` e `LOGIN_WAIT_MS`, no mesmo arquivo |
 | Teto de tentativas de entrar por IP | 30 em 15 minutos | API do chat | Constantes `LOGIN_IP_CEILING` e `LOGIN_IP_CEILING_WINDOW_MS`, no mesmo arquivo |
 | Regra da senha | Mínimo de 8 caracteres, com uma maiúscula, uma minúscula, um número e um símbolo (PRD da F1-01) | API do chat | Função `missingPasswordRules`, em `apps/chat-api/src/accounts/password-rule.ts` |
-| Validade do identificador de pedido | A definir | API do chat | A definir |
+| Validade do identificador de pedido | 2 minutos (spec da F1-08) | API do chat e `web` (o sumiço do indicador do agente) | Constante na API do chat e cópia no `web` (planejadas) |
 | Retenção dos eventos de reconexão | 15 minutos (PRD da FD-03) | API do chat (Redis) | Constante `RECONNECT_RETENTION_MS`, em `apps/chat-api/src/config/values.ts` |
 | Intervalo de conferência das sessões das conexões | 2 segundos; sustenta o fechamento em até 5 s (PRD da FD-03) | API do chat | Constante `SESSION_CHECK_INTERVAL_MS`, no mesmo arquivo |
 | Tempo limite da consulta ao Banco de negócio | A definir | Serviço de agentes e Worker | A definir |
@@ -635,6 +769,12 @@ O que substitui cada serviço de produção está no HLD, seção 9, "Implantaç
   cria e migra. Os testes unitários e de componente do `web` rodam no próprio contêiner `web`,
   sem navegador. Os testes do `agents` rodam no próprio contêiner, sem outro serviço. A CI repete essas conferências a cada PR (`AGENTS.md` da raiz, "CI"). Os testes de navegador rodam num serviço `e2e` do Compose, com a imagem oficial
   do Playwright, atrás de um `profile` para não subir por padrão; `scripts/e2e.sh` cria as contas de teste com o comando `contas`, roda a suíte e, num segundo passo, para a `chat-api` para provar a porta "Erro de sessão".
+- **Agentes no ambiente local (F1-08, `planejada`):** o `agents` recebe `REDIS_URL` e os tokens de
+  serviço e de bot com valores falsos fixos no `compose.yaml`, e carrega o `apps/agents/.env`
+  (`env_file`, opcional) para `MODEL` e `MODEL_API_KEY`, que ficam só no `.env`, fora do
+  repositório. A CI e os testes de navegador sobem o `agents` com `AGENTS_ENV=test` e
+  `MODEL=teste/eco`, o modelo falso que responde sempre do mesmo jeito; a avaliação do agente roda
+  à mão, contra o modelo real.
 - **Bancos e usuários:** uma instância de Postgres com os três bancos, criados na primeira subida
   por `docker/postgres/init.sql`.
 
@@ -670,11 +810,9 @@ As decisões que mudam o desenho estão no HLD, seção 10.
 **Estrutura e bibliotecas**
 
 - [ ] Biblioteca da fila no Redis (arq, Celery ou RQ).
-- [ ] Acesso ao modelo: `LiteLlm` do ADK para os três provedores, ou Gemini nativo e `LiteLlm`
-      para OpenAI e Anthropic.
 - [ ] Biblioteca do PDF (WeasyPrint, ReportLab ou fpdf2).
 - [ ] Acesso ao Banco dos agentes e migrações (SQLAlchemy com Alembic, ou SQL cru); com ela, o
-      dono do schema desse banco.
+      dono do schema desse banco. Necessário a partir da F1-12, com as sessões gravadas do ADK.
 - [ ] Parser da conferência de somente leitura (pglast ou sqlglot).
 - [ ] Biblioteca de log estruturado (pino e structlog, ou o logger de cada framework).
 - [ ] Porquê das escolhas sem motivo registrado: App Router, SWR, FastAPI próprio, uv, ruff, mypy e
@@ -688,7 +826,6 @@ As decisões que mudam o desenho estão no HLD, seção 10.
 
 **Conceitos transversais**
 
-- [ ] Credenciais de bot (por processo ou por agente) e credencial de serviço.
 - [ ] Como o BFF obtém o IP do navegador atrás do proxy (depende da PaaS, ainda aberta no HLD).
 - [ ] Função única que monta a mensagem para cada destinatário.
 - [ ] Onde a transação começa e como passa entre módulos.
@@ -698,7 +835,6 @@ As decisões que mudam o desenho estão no HLD, seção 10.
 
 **Dados e interfaces**
 
-- [ ] Bots na mesma tabela das pessoas, ou não.
 - [ ] Diagrama de entidades e relações; forma das tabelas.
 - [ ] Paginação das listas além do histórico (o do histórico é por âncora, em "Interfaces").
 - [ ] Índice das rotas (BFF, API do chat para o BFF e para os bots, Serviço de agentes) e lista
@@ -706,17 +842,15 @@ As decisões que mudam o desenho estão no HLD, seção 10.
 
 **Estados, regras e processos**
 
-- [ ] Subseções de "Estados e regras": pedido ao agente (estados; resposta a uma pergunta como
-      pedido novo ou continuação), pergunta pendente (quando termina), consulta
-      a dados de negócio (comparação do lastro), limite de pedidos e teto de custo.
+- [ ] Subseções de "Estados e regras": resposta a uma pergunta como pedido novo ou continuação,
+      pergunta pendente (quando termina) e consulta a dados de negócio (comparação do lastro).
 - [ ] Tarefa: concluir uma já concluída, ou reabrir uma aberta.
 - [ ] Idempotência da tarefa do PDF (chave no S3, entrega única) e outras rotinas (retenção dos
       PDFs, perguntas pendentes vencidas).
 
 **Valores, configuração e ambiente**
 
-- [ ] Valores de regra marcados "A definir" em "Valores e configuração", e se o limite de pedidos
-      é constante ou variável.
+- [ ] Valores de regra marcados "A definir" em "Valores e configuração".
 - [ ] Nomes, projetos e origem das variáveis de ambiente.
 - [ ] Diferenças do ambiente local que mudam o código ou os testes.
 - [ ] Endereço usado para assinar a URL do PDF no ambiente local (alcançável pelo navegador, e

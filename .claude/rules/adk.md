@@ -9,7 +9,7 @@ Regras de framework tiradas da documentação do ADK (adk.dev, pelo MCP `adk-doc
 
 ## Um agente, uma pasta
 
-Cada agente é um subpacote de `src/agents_service/agents/` ([ADR 0008](../../docs/adr/0008-agentes-como-modulos.md)), com tudo o que é só dele:
+Cada agente é um subpacote de `src/agents_service/agents/` ([ADR 0026](../../docs/adr/0026-conexao-do-agente-no-banco-do-chat.md)), com tudo o que é só dele:
 
 ```
 src/agents_service/agents/<nome>/

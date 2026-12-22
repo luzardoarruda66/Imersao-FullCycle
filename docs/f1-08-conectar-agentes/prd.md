@@ -66,7 +66,7 @@ Funcionalidade F1-08 do roadmap (`docs/roadmap.md`, Fase 1), item 8 do "Escopo d
 
 - Se o modelo de IA falha ou não responde, o agente grava na conversa que não conseguiu atender. Nunca há resposta simulada.
 - Se o pedido não chega ao agente, a mensagem fica enviada e quem pediu vê, ao lado dela, que o agente não recebeu o pedido.
-- Quem passa de 10 pedidos por minuto recebe, na conversa, a resposta de que atingiu o limite e de quando pode pedir de novo, sem o pedido ser atendido.
+- Quem passa de 10 pedidos por minuto vê, ao lado do próprio pedido e só para si, que fez muitos pedidos em pouco tempo e pode tentar de novo em um minuto; o pedido não é atendido.
 - O pedido que passaria do teto de custo para, e o agente responde que não conseguiu atender.
 
 **H6. Como membro, quero saber quando menciono um agente desconectado, para não esperar uma resposta que não vem.**

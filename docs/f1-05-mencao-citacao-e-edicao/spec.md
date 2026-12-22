@@ -55,7 +55,7 @@ mesma transação da mensagem (ADR 0021) e publica depois do commit (ADR 0025).
     outra pessoa.
 12. Como membro, quero que o reenvio da mesma mensagem (mesmo identificador de envio) não some
     contador de novo, para a rede ruim não inflar as menções.
-13. Como pessoa que desenvolve, quero que a menção a agente fique fora desta entrega, para a F1-09
+13. Como pessoa que desenvolve, quero que a menção a agente fique fora desta entrega, para a F1-08
     somar sem retrabalho.
 
 **Citar**
@@ -167,7 +167,7 @@ mesma transação da mensagem (ADR 0021) e publica depois do commit (ADR 0025).
     sem reanalisar o texto.
 63. Como pessoa que desenvolve, quero que o prazo de 4 horas seja uma constante única, usada pela
     API e pelo `web`, para mudar num lugar só.
-64. Como pessoa que desenvolve, quero que a F1-09 reuse a mesma resolução de menção para chamar o
+64. Como pessoa que desenvolve, quero que a F1-08 reuse a mesma resolução de menção para chamar o
     agente, para não haver duas.
 
 ## Decisões de implementação
@@ -424,7 +424,7 @@ gateway, chamadas ao SWR).
 
 - Notificação na tela e do navegador, e a tela Atividade: F1-06. A F1-05 grava as menções e soma o
   contador; a notificação sai delas.
-- Menção a agentes e o chamado ao agente: F1-09. `@canal` e `@todos`: fora do MVP.
+- Menção a agentes e o chamado ao agente: F1-08. `@canal` e `@todos`: fora do MVP.
 - Thread: F2-06. Citação não cria thread.
 - Reações: F2-07. Busca no histórico: F2-05.
 - Histórico de versões da mensagem, editar ou apagar mensagem de outra pessoa (inclusive

@@ -1,5 +1,5 @@
 ---
-status: aceita
+status: substituída por 0026
 ---
 
 # 0008 · Agentes como módulos do Serviço de agentes, com o registro nele

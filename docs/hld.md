@@ -1,6 +1,6 @@
 # HLD — Full Cycle Chat
 
-2026-12-04 · Luiz Carlos · Status: rascunho · LLD: A definir
+2026-12-22 · Luiz Carlos · Status: rascunho · LLD: A definir
 
 ## 1. Contexto e objetivos
 
@@ -156,15 +156,15 @@ flowchart LR
   pessoa <-->|"mensagens, digitando, presença, notificações · WSS + cookie de sessão"| api
   pessoa -->|"download do PDF · URL assinada"| s3
   bff -->|"chat, canais, tarefas, perfil · REST"| api
-  bff -->|"pedido ao agente, registro de agentes · REST + credencial de serviço"| agentes
-  agentes -->|"lê mensagens, grava respostas, cria tarefas · REST + credencial de bot"| api
+  bff -->|"pedido ao agente · REST + credencial de serviço"| agentes
+  agentes -->|"registra o catálogo, lê mensagens, grava respostas, cria tarefas · REST + credencial de bot"| api
   agentes -->|"pedido demorado, contadores de limite e custo · Redis"| redis
   worker -->|"consome pedido demorado · Redis"| redis
   worker -->|"grava o PDF · API S3"| s3
   worker -->|"entrega o resultado · REST + credencial de bot"| api
   api -->|"leitura e escrita · SQL"| dbchat
   api -->|"eventos recentes por pessoa · Redis"| redis
-  agentes -->|"registro de agentes, sessões do ADK · SQL"| dbag
+  agentes -->|"sessões do ADK · SQL"| dbag
   agentes -->|"chamadas ao modelo · HTTPS"| llm
   agentes -->|"consultas somente leitura · SQL"| neg
   worker -->|"consultas somente leitura · SQL"| neg
@@ -177,13 +177,13 @@ negócio são três bancos na mesma instância de Postgres gerenciado.
 
 | Contêiner | Responsabilidade | Tecnologia |
 | --- | --- | --- |
-| Frontend/BFF | Interface web e ponto de entrada REST do navegador; encaminha à API do chat e ao Serviço de agentes; reconhece menção ou resposta a um agente e dispara o pedido | Next.js |
-| API do chat | Pessoas, sessões, canais, conversas, mensagens, tarefas, notificações e permissões; WebSocket de tempo real; entrega bloqueada de conteúdo de negócio; URL assinada do PDF; identificador de pedido | NestJS |
-| Serviço de agentes | Registro dos agentes conectados; roda os agentes em pedidos comuns; limite de pedidos e teto de custo; monta e confere consultas; põe pedidos demorados na fila | Python + Google ADK |
+| Frontend/BFF | Interface web e ponto de entrada REST do navegador; encaminha à API do chat e ao Serviço de agentes; dispara os pedidos que a API do chat reconhece | Next.js |
+| API do chat | Pessoas, sessões, canais, conversas, mensagens, tarefas, notificações e permissões; WebSocket de tempo real; entrega bloqueada de conteúdo de negócio; URL assinada do PDF; agentes conectados e pedidos aos agentes, com o identificador | NestJS |
+| Serviço de agentes | Catálogo dos agentes, registrado na API do chat a cada subida; roda os agentes em pedidos comuns; limite de pedidos e teto de custo; monta e confere consultas; põe pedidos demorados na fila | Python + Google ADK |
 | Worker de agentes | Executa pedidos demorados da fila: roda a consulta já conferida, confere o lastro, monta o PDF e o entrega na conversa; não chama o modelo | Python + Google ADK (mesmo projeto do Serviço de agentes, outro processo) |
 | Redis | Fila de pedidos demorados, eventos recentes por pessoa para a reconexão, contadores de limite e custo | Redis gerenciado |
 | Banco do chat | Dados do chat (seção 7) | Postgres gerenciado |
-| Banco dos agentes | Registro de agentes e sessões do ADK | Postgres gerenciado, mesma instância |
+| Banco dos agentes | Sessões do ADK | Postgres gerenciado, mesma instância |
 | Armazenamento de objetos | PDFs gerados | Compatível com S3 |
 
 A API do chat é REST e tem três consumidores: o BFF, que age em nome da pessoa com a sessão dela,
@@ -216,12 +216,20 @@ então publica direto, sem nada entre instâncias.
 
 ### 6.3 Pedido comum a um agente
 
-O BFF grava a mensagem com a menção pela API do chat, que emite um identificador de pedido. O BFF
-reconhece que o agente mencionado está conectado, pelo registro do Serviço de agentes, e chama o
-Serviço de agentes com o identificador, a mensagem, a identidade, as permissões e o fuso de quem
-pediu, sem esperar a resposta. O Serviço de agentes confere o limite de pedidos e o teto de custo,
-lê pela API do chat as mensagens de que precisa, chama o modelo e grava a resposta na conversa como
-bot; a API a publica pelo WebSocket.
+O BFF grava a mensagem com a menção pela API do chat, que reconhece o agente conectado e cria o
+pedido, com o identificador, na mesma transação, e devolve os pedidos ao BFF
+([ADR 0027](adr/0027-api-do-chat-reconhece-o-pedido.md)). O BFF chama o Serviço de agentes com o
+identificador, a mensagem, a identidade, as permissões e o fuso de quem pediu. O Serviço de agentes
+confere o limite de pedidos na hora, e a recusa volta a quem pediu como erro junto da mensagem;
+aceito o pedido, o BFF não espera a resposta. O Serviço de agentes confere o teto de custo, lê pela
+API do chat as mensagens de que precisa, chama o modelo e grava a resposta na conversa como bot; a
+API a publica pelo WebSocket. Enquanto o pedido está aberto, a conversa mostra que o agente está
+respondendo.
+
+Só o administrador conecta e desconecta um agente, pela API do chat, que guarda o estado na linha do
+bot e o publica a todos ([ADR 0026](adr/0026-conexao-do-agente-no-banco-do-chat.md)). Desconectar
+fecha os pedidos abertos daquele agente na mesma transação, e a API recusa toda ação de bot em
+pedido fechado: nada do que estava em andamento chega à conversa.
 
 Quando o agente pergunta algo, a API do chat registra a pergunta pendente, e a próxima mensagem
 dessa pessoa na conversa vai ao agente pelo mesmo caminho, sem nova menção. O clique num botão de
@@ -272,8 +280,8 @@ chat avisa quem delegou.
 
 | Onde | O que guarda |
 | --- | --- |
-| Banco do chat (Postgres) | Pessoas, com perfil, papel de administrador e permissão de dados; sessões; canais e membros; conversas diretas; mensagens, com autor pessoa ou bot, citação e a marca "dados de negócio"; menções; estado de leitura por pessoa e conversa (última leitura e contadores gravados de não lidas e de menções, somados na transação da mensagem; [ADR 0021](adr/0021-contadores-gravados.md)); notificações; tarefas; pedidos aos agentes, com o identificador; perguntas pendentes; referência ao PDF de uma mensagem |
-| Banco dos agentes (Postgres, mesma instância) | Registro de agentes conectados; sessões do ADK |
+| Banco do chat (Postgres) | Pessoas, com perfil, papel de administrador e permissão de dados; bots, um por agente do catálogo, com o estado de conexão; sessões; canais e membros; conversas diretas; mensagens, com autor pessoa ou bot, citação e a marca "dados de negócio"; menções; estado de leitura por pessoa e conversa (última leitura e contadores gravados de não lidas e de menções, somados na transação da mensagem; [ADR 0021](adr/0021-contadores-gravados.md)); notificações; tarefas; pedidos aos agentes, com o identificador; perguntas pendentes; referência ao PDF de uma mensagem |
+| Banco dos agentes (Postgres, mesma instância) | Sessões do ADK |
 | Banco de negócio (Postgres, mesma instância) | Dados de vendas (pedidos, clientes, vendedores), carregados por script; o sistema só lê |
 | Redis | Fila de pedidos demorados; eventos recentes por pessoa para a reconexão; contadores de limite de pedidos e de custo |
 | Armazenamento de objetos | PDFs gerados |
@@ -301,8 +309,8 @@ Regras que pesam no desenho:
   privado e conversa direta.
 - Serviço a serviço: o BFF chama o Serviço de agentes com credencial de serviço; os bots usam
   credencial própria e só agem dentro de um pedido real (6.6).
-- Administração de agentes: só administradores conectam e desconectam; o Serviço de agentes
-  confere o papel enviado pelo BFF.
+- Administração de agentes: só administradores conectam e desconectam; a API do chat confere o
+  papel pela sessão (6.3).
 - Dados de negócio: somente leitura no banco e no código, lastro de cada número, conteúdo bloqueado
   na entrega e URL assinada com validade curta (6.4 e 6.5).
 - Rede: HTTPS e WSS entre o navegador e o sistema; os contêineres conversam pela rede privada da
@@ -390,8 +398,8 @@ implantação, está a definir.
 | [0005](adr/0005-websocket-tempo-real.md) | WebSocket para o tempo real | aceita |
 | [0006](adr/0006-worker-separado.md) | Worker separado para pedidos demorados | aceita |
 | [0007](adr/0007-redis-gerenciado.md) | Redis gerenciado para fila, eventos de reconexão e contadores | aceita |
-| [0008](adr/0008-agentes-como-modulos.md) | Agentes como módulos do Serviço de agentes, com o registro nele | aceita |
-| [0009](adr/0009-bff-dispara-agente.md) | O BFF dispara o agente | aceita |
+| [0008](adr/0008-agentes-como-modulos.md) | Agentes como módulos do Serviço de agentes, com o registro nele | substituída por 0026 |
+| [0009](adr/0009-bff-dispara-agente.md) | O BFF dispara o agente | substituída por 0027 |
 | [0010](adr/0010-agente-grava-como-bot.md) | O agente grava na conversa pela API do chat, como bot | aceita |
 | [0011](adr/0011-identificador-de-pedido.md) | Identificador de pedido limita as ações dos bots | aceita |
 | [0012](adr/0012-ferramenta-propria-sem-mcp.md) | Ferramenta própria em Python em vez de MCP | aceita |
@@ -399,6 +407,8 @@ implantação, está a definir.
 | [0014](adr/0014-lastro-antes-de-gravar.md) | Lastro de cada número conferido antes de gravar | aceita |
 | [0015](adr/0015-permissoes-enviadas-pelo-bff.md) | O BFF envia identidade e permissões no pedido ao agente | aceita |
 | [0016](adr/0016-sessao-na-api-do-chat.md) | A API do chat é dona da sessão | aceita |
+| [0026](adr/0026-conexao-do-agente-no-banco-do-chat.md) | Agentes como módulos do Serviço de agentes, com o estado de conexão no Banco do chat | aceita |
+| [0027](adr/0027-api-do-chat-reconhece-o-pedido.md) | A API do chat reconhece o pedido, e o BFF o dispara | aceita |
 
 ## 11. Riscos e dívida técnica
 

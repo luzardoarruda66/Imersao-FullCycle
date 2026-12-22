@@ -769,7 +769,11 @@ identificador), e o `conversa_visivel` faz o `web` reler a lateral.
   guarda os pedidos abertos por conversa, pelo `pedido_id`; a validade conta do momento em que o
   cliente soube do pedido (evento ou leitura), e não do `created_at`, para não depender do relógio
   do navegador. Cada leitura da conversa (abertura, atualização e a releitura de toda reconexão)
-  troca os pedidos da conversa pelos de `agentes_respondendo`. A mensagem do bot tira todos os
+  troca os pedidos da conversa pelos de `agentes_respondendo`, com duas exceções, para uma leitura
+  atrasada não desmentir um evento: o pedido já encerrado no cliente não reabre, e o aberto por
+  evento só sai por uma leitura quando a conexão caiu e voltou depois dele. A aba guarda a
+  atividade de todas as conversas, para não perder o evento que chega entre a leitura no servidor e
+  a montagem da conversa. A mensagem do bot tira todos os
   pedidos daquele agente na conversa. O texto vai na linha e no componente do "digitando"
   ("Assistente está digitando…"; dois agentes, "A e B estão digitando…"; mais, "Há N agentes
   digitando…") e, enquanto algum agente responde, toma o lugar do aviso das pessoas. A chegada da

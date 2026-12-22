@@ -15,6 +15,8 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("@/lib/realtime/realtime", () => ({
   getRealtimeClient: () => ({
+    getState: () => "connected",
+    subscribeState: () => () => {},
     subscribe: (type: string, callback: (event: unknown) => void) => {
       handlers[type] = callback;
       return () => {};

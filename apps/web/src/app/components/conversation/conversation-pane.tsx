@@ -9,15 +9,8 @@ import { MessageComposer } from "@/app/components/conversation/message-composer"
 import { MessageList } from "@/app/components/conversation/message-list";
 import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
 import { TypingIndicator } from "@/app/components/conversation/typing-indicator";
-import {
-  pruneResponding,
-  replaceResponding,
-  respondingText,
-  startResponding,
-  stopAgent,
-  stopResponding,
-  type RespondingAgent,
-} from "@/lib/agent-activity";
+import { useAgentActivity } from "@/app/components/conversation/use-agent-activity";
+import type { RespondingAgent } from "@/lib/agent-activity";
 import type { AgentNotice } from "@/lib/agents";
 import { applyDelete, applyEdit, excerptOf, mergeMessages } from "@/lib/messages";
 import { useMounted } from "@/app/utils/use-mounted";
@@ -36,9 +29,6 @@ import {
 /** Espera curta antes de registrar a leitura, para juntar mensagens que chegam seguidas. */
 const READ_DELAY_MS = 300;
 
-/** Constante, para a falta da prop não parecer uma leitura nova a cada renderização. */
-const NONE_RESPONDING: RespondingAgent[] = [];
-
 /** O foco numa mensagem da lista, sem mexer na rolagem. */
 function focusMessage(id: string) {
   document.getElementById(`mensagem-${id}`)?.focus({ preventScroll: true });
@@ -47,15 +37,15 @@ function focusMessage(id: string) {
 /**
  * A lista de mensagens e o campo de envio, com o estado da conversa aberta (LLD, seção 8, "Leituras e tempo real").
  * As mensagens chegam de quatro lugares e se juntam sem repetir (pelo id): a leitura do servidor, a página anterior
- * do histórico, a própria mensagem enviada e o evento `mensagem_criada`. Também cuida do "digitando", do indicador e
- * do anúncio da resposta do agente (LLD, "Agentes no cliente") e de registrar a leitura quando a aba está visível e a rolagem está no fim.
+ * do histórico, a própria mensagem enviada e o evento `mensagem_criada`. Também cuida do "digitando" e de registrar
+ * a leitura quando a aba está visível e a rolagem está no fim; os agentes ficam no `useAgentActivity`.
  */
 export function ConversationPane({
   conversationId,
   placeholder,
   initialMessages,
   initialHasMore,
-  initialResponding = NONE_RESPONDING,
+  initialResponding,
   intro,
   currentMemberId,
   targetMessageId,
@@ -77,10 +67,7 @@ export function ConversationPane({
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [typers, setTypers] = useState<TypingState>({});
-  const [responding, setResponding] = useState(() => replaceResponding({}, conversationId, initialResponding, Date.now()));
-  const [seenResponding, setSeenResponding] = useState(initialResponding);
-  // "<nome> respondeu.", só para leitor de tela; vazio enquanto não há resposta nova.
-  const [replyAnnouncement, setReplyAnnouncement] = useState("");
+  const agentActivity = useAgentActivity(conversationId, initialResponding);
   const [atBottom, setAtBottom] = useState(true);
   // A mensagem a que a pessoa foi levada (citação ou notificação): fica destacada.
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
@@ -101,12 +88,6 @@ export function ConversationPane({
     setSeen(initialMessages);
     setMessages((current) => mergeMessages(current, initialMessages));
   }
-  // Os pedidos aos agentes são trocados, e não juntados: é o que corrige o evento perdido durante uma queda.
-  if (initialResponding !== seenResponding) {
-    setSeenResponding(initialResponding);
-    setResponding((current) => replaceResponding(current, conversationId, initialResponding, Date.now()));
-    if (initialResponding.length > 0) setReplyAnnouncement("");
-  }
 
   useEffect(() => {
     const client = getRealtimeClient();
@@ -117,10 +98,6 @@ export function ConversationPane({
       // Quem enviou a mensagem não está mais digitando.
       const { autor } = event.dados.mensagem;
       setTypers((current) => removeTyper(current, conversationId, autor.id));
-      if (autor.bot) {
-        setResponding((current) => stopAgent(current, conversationId, autor.id));
-        setReplyAnnouncement(`${autor.nome} respondeu.`);
-      }
     });
     const offEdited = client.subscribe("mensagem_editada", (event) => {
       if (event.dados.conversa_id !== conversationId) return;
@@ -139,23 +116,11 @@ export function ConversationPane({
       if (event.dados.conversa_id !== conversationId) return;
       setTypers((current) => addTyper(current, conversationId, event.dados.pessoa, Date.now()));
     });
-    const offResponding = client.subscribe("agente_respondendo", (event) => {
-      const { conversa_id, pedido_id, agente, respondendo } = event.dados;
-      if (conversa_id !== conversationId) return;
-      if (respondendo) {
-        setResponding((current) => startResponding(current, conversationId, { pedido_id, agente }, Date.now()));
-        // Esvazia o anúncio, para a próxima resposta ser lida de novo.
-        setReplyAnnouncement("");
-      } else {
-        setResponding((current) => stopResponding(current, conversationId, pedido_id));
-      }
-    });
     return () => {
       offMessages();
       offEdited();
       offDeleted();
       offTyping();
-      offResponding();
     };
   }, [conversationId]);
 
@@ -166,14 +131,6 @@ export function ConversationPane({
     const timer = setInterval(() => setTypers((current) => pruneTypers(current, Date.now())), 1000);
     return () => clearInterval(timer);
   }, [someoneTyping]);
-
-  // O mesmo para os pedidos aos agentes, que somem no fim da validade se o evento do fim não chegar.
-  const someAgentResponding = Object.keys(responding[conversationId] ?? {}).length > 0;
-  useEffect(() => {
-    if (!someAgentResponding) return;
-    const timer = setInterval(() => setResponding((current) => pruneResponding(current, Date.now())), 1000);
-    return () => clearInterval(timer);
-  }, [someAgentResponding]);
 
   useEffect(() => {
     const onChange = () => setVisible(document.visibilityState === "visible");
@@ -393,8 +350,8 @@ export function ConversationPane({
           focusMessage(deletingId.current);
         }}
       />
-      <TypingIndicator text={respondingText(responding, conversationId) ?? typingText(typers, conversationId)} />
-      <AgentReplyAnnouncement text={replyAnnouncement} />
+      <TypingIndicator text={agentActivity.respondingText ?? typingText(typers, conversationId)} />
+      <AgentReplyAnnouncement reply={agentActivity.reply} />
       <MessageComposer
         conversationId={conversationId}
         placeholder={placeholder}

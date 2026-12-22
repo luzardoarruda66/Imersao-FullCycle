@@ -109,7 +109,7 @@ export function MessageComposer({
       inflight.current?.abort();
       inflight.current = new AbortController();
       const term = new URL(url, window.location.origin).searchParams.get("busca") ?? "";
-      return { term, people: await fetchMentionable(url, inflight.current.signal) };
+      return { term, options: await fetchMentionable(url, inflight.current.signal) };
     },
     { revalidateOnFocus: false, shouldRetryOnError: false, keepPreviousData: true },
   );
@@ -117,7 +117,7 @@ export function MessageComposer({
   // Enquanto a busca do termo atual não volta, a lista mostra a anterior só com quem ainda casa: sem isso, um Enter
   // rápido mencionaria uma pessoa que não tem a ver com o que foi digitado.
   const agents = useCachedAgentList();
-  const answered = !listOpen || !found ? [] : found.term === open.term ? found.people : found.people.filter((p) => matchesTerm(p, open.term));
+  const answered = !listOpen || !found ? [] : found.term === open.term ? found.options : found.options.filter((p) => matchesTerm(p, open.term));
   const choices = listOpen && found ? mentionChoices(answered, agents, open.term) : answered;
   const active = Math.min(activeIndex, Math.max(choices.length - 1, 0));
   const activeId = choices[active] ? mentionOptionId(listId, choices[active]) : undefined;
@@ -135,9 +135,9 @@ export function MessageComposer({
     pendingCaret.current = null;
   }, [text]);
 
-  function choose(person: MentionOption) {
+  function choose(option: MentionOption) {
     if (!open) return;
-    const next = insertMention(text, open, person.usuario);
+    const next = insertMention(text, open, option.usuario);
     pendingCaret.current = next.caret;
     setText(next.text);
     setCaret(next.caret);
@@ -155,7 +155,7 @@ export function MessageComposer({
       {listOpen && (
         <MentionList
           id={listId}
-          people={choices}
+          options={choices}
           activeIndex={active}
           status={mentionError ? "error" : mentionLoading ? "loading" : "ready"}
           onChoose={choose}

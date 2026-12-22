@@ -1,5 +1,5 @@
 import type { AgentList } from "./agents";
-import { matchesTerm, activeMention, insertMention, mentionChoices, splitMentions, type MentionOption } from "./mentions";
+import { matchesTerm, activeMention, insertMention, mentionChoices, MENTION_LIST_LIMIT, splitMentions, type MentionOption } from "./mentions";
 
 describe("activeMention", () => {
   it("acha o @ aberto logo antes do cursor, no começo do texto ou depois de espaço", () => {
@@ -109,6 +109,16 @@ describe("mentionChoices", () => {
   it("não repete o agente que a resposta já trouxe", () => {
     const list: AgentList = { agentes: [agent("b-assistente", "Assistente", "assistente", true)], administradores: [] };
     expect(mentionChoices([ASSISTENTE, BIA], list, "")).toEqual([ASSISTENTE, BIA]);
+  });
+
+  it("agentes e pessoas contam juntos no limite da lista, na ordem por nome", () => {
+    const people = Array.from({ length: MENTION_LIST_LIMIT }, (_, index) => person(`p-${index}`, `Pessoa ${String(index).padStart(2, "0")}`, `p${index}`));
+    const list: AgentList = { agentes: [agent("b-assistente", "Assistente", "assistente", true), agent("b-zeta", "Zeta", "zeta", true)], administradores: [] };
+    const choices = mentionChoices(people, list, "");
+    expect(choices).toHaveLength(MENTION_LIST_LIMIT);
+    expect(choices[0]).toEqual(ASSISTENTE);
+    expect(choices.slice(1)).toEqual(people.slice(0, MENTION_LIST_LIMIT - 1));
+    expect(choices.some((option) => option.id === "b-zeta")).toBe(false);
   });
 
   it("sem a lista de agentes, vale a resposta como veio", () => {

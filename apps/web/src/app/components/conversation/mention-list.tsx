@@ -2,13 +2,13 @@ import { AgentAvatar } from "@/app/components/agent/agent-avatar";
 import { Avatar } from "@/app/components/ui/avatar";
 import { Spinner } from "@/app/components/ui/spinner";
 import { cn } from "@/app/utils/cn";
-import type { MentionOption } from "@/lib/mentions";
+import { isAgentOption, type MentionOption } from "@/lib/mentions";
 
 export const mentionOptionId = (listId: string, option: MentionOption) => `${listId}-${option.id}`;
 
 /** O que vem depois do nome: o @usuário e, ao lado, a marca "Agente" ou o cargo da pessoa, quando ela tem. */
 function detailOf(option: MentionOption): string {
-  const tag = option.tipo === "agente" ? "Agente" : option.cargo;
+  const tag = isAgentOption(option) ? "Agente" : option.cargo;
   return tag ? `@${option.usuario} · ${tag}` : `@${option.usuario}`;
 }
 
@@ -20,13 +20,13 @@ function detailOf(option: MentionOption): string {
  */
 export function MentionList({
   id,
-  people,
+  options,
   activeIndex,
   status,
   onChoose,
 }: {
   id: string;
-  people: MentionOption[];
+  options: MentionOption[];
   activeIndex: number;
   status: "loading" | "ready" | "error";
   onChoose: (option: MentionOption) => void;
@@ -34,35 +34,35 @@ export function MentionList({
   const notice =
     status === "error"
       ? "Não foi possível buscar as pessoas."
-      : status === "ready" && people.length === 0
+      : status === "ready" && options.length === 0
         ? "Nenhuma pessoa encontrada"
         : null;
   return (
     <div className="absolute inset-x-4 bottom-full z-20 mb-1 overflow-hidden rounded-card bg-surface-raised py-2 shadow-2">
       <ul id={id} role="listbox" aria-label="Pessoas para mencionar" className="flex max-h-64 flex-col overflow-y-auto">
-        {people.map((person, index) => (
+        {options.map((option, index) => (
           <li
-            key={person.id}
-            id={mentionOptionId(id, person)}
+            key={option.id}
+            id={mentionOptionId(id, option)}
             role="option"
             aria-selected={index === activeIndex}
             // O mouse não tira o foco do campo: o clique escolhe e o texto continua sendo digitado.
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => onChoose(person)}
+            onClick={() => onChoose(option)}
             className={cn(
               "flex h-9 shrink-0 cursor-pointer items-center gap-2 px-4 text-body",
               index === activeIndex ? "bg-sidebar-active text-sidebar-on-active" : "text-fg hover:bg-surface-inset",
             )}
           >
-            {person.tipo === "agente" ? <AgentAvatar size="xs" /> : <Avatar name={person.nome} size="xs" />}
-            <span className="shrink-0 font-bold">{person.nome}</span>
+            {isAgentOption(option) ? <AgentAvatar size="xs" /> : <Avatar name={option.nome} size="xs" />}
+            <span className="shrink-0 font-bold">{option.nome}</span>
             <span className={cn("min-w-0 flex-1 truncate", index === activeIndex ? "text-sidebar-on-active" : "text-fg-muted")}>
-              {detailOf(person)}
+              {detailOf(option)}
             </span>
           </li>
         ))}
       </ul>
-      {status === "loading" && people.length === 0 && (
+      {status === "loading" && options.length === 0 && (
         <div role="status" aria-label="Buscando pessoas" className="flex justify-center py-2 text-fg-muted">
           <Spinner />
         </div>

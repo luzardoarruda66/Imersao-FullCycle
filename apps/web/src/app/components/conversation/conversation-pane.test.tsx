@@ -467,8 +467,9 @@ describe("ConversationPane", () => {
       const user = userEvent.setup();
       render(pane([message("m1", "primeira")]));
       await user.type(screen.getByRole("textbox", { name: "Mensagem para #geral" }), "@relatorio oi{Enter}");
-      const notice = await screen.findByText(/O Relatório não está conectado\./);
-      expect(notice).toHaveAttribute("role", "status");
+      const text = await screen.findByText(/O Relatório não está conectado\./);
+      const notice = text.closest("[role=status]");
+      expect(notice).toHaveAttribute("aria-live", "polite");
       const items = screen.getAllByRole("listitem");
       expect(within(items.at(-1)!).getByText("@relatorio oi")).toBeInTheDocument();
       expect(within(items.at(-1)!).getByRole("status")).toBe(notice);

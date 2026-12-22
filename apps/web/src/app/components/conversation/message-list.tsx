@@ -159,8 +159,8 @@ function MessageItem({
         )}
         {!message.apagada &&
           disconnectedAgents?.map((agent) => (
-          <AgentDisconnectedNotice key={agent.id} agent={agent} memberId={currentMemberId} />
-        ))}
+            <AgentDisconnectedNotice key={agent.id} agent={agent} memberId={currentMemberId} />
+          ))}
       </div>
       {!isEditing && <MessageActions actions={actionsOf(message, { onQuote, onEdit, onDelete }, canEditNow)} />}
     </li>

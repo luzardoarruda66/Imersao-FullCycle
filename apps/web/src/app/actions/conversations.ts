@@ -194,10 +194,9 @@ export async function sendMessageAction(
   });
   if (result.kind === "ok") {
     // Os pedidos ficam para o BFF da fatia 4; a tela recebe a mensagem e, à parte, os agentes desconectados.
-    const message: ChatMessage & Partial<SentExtras> = { ...result.data };
-    delete message.pedidos;
-    delete message.agentes_desconectados;
-    return { status: "sent", message, agentesDesconectados: result.data.agentes_desconectados ?? [] };
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- os pedidos ficam de fora da mensagem de propósito
+    const { pedidos: _pedidos, agentes_desconectados: agentesDesconectados, ...message } = result.data;
+    return { status: "sent", message, agentesDesconectados: agentesDesconectados ?? [] };
   }
   if (result.kind === "invalid-session") return endSession();
   // A API só recusa o envio por dados inválidos quando a mensagem citada deixou de existir ou foi apagada.

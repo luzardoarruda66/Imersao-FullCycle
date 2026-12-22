@@ -1,4 +1,5 @@
 import { act, render, screen } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { useEffect } from "react";
 import { SWRConfig, useSWRConfig, type ScopedMutator } from "swr";
 import { AGENTS_KEY, type AgentAdmin, type AgentList } from "@/lib/agents";
@@ -19,7 +20,7 @@ function CacheHandle() {
   return null;
 }
 
-function notice(list: AgentList | null, memberId = "p-bia") {
+async function notice(list: AgentList | null, memberId = "p-bia") {
   render(
     <SWRConfig value={{ provider: () => new Map() }}>
       <CacheHandle />
@@ -27,6 +28,7 @@ function notice(list: AgentList | null, memberId = "p-bia") {
     </SWRConfig>,
   );
   if (list) act(() => void mutateCache(AGENTS_KEY, list, { revalidate: false }));
+  await screen.findByText(/não está conectado/);
 }
 
 describe("AgentDisconnectedNotice", () => {
@@ -37,30 +39,45 @@ describe("AgentDisconnectedNotice", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("com administradores", () => {
-    notice(withAdmins(LUIZ, ANA));
+  it("a região educada nasce vazia e o texto entra depois, para o leitor de tela anunciar", async () => {
+    const markup = renderToStaticMarkup(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <AgentDisconnectedNotice agent={RELATORIO} memberId="p-bia" />
+      </SWRConfig>,
+    );
+    expect(markup).toContain('aria-live="polite"');
+    expect(markup).not.toContain("não está conectado");
+
+    await notice(withAdmins(LUIZ));
+    const region = screen.getByRole("status");
+    expect(region).toHaveAttribute("aria-live", "polite");
+    expect(region).toHaveTextContent("O Relatório não está conectado. Peça a Luiz Carlos.");
+  });
+
+  it("com administradores", async () => {
+    await notice(withAdmins(LUIZ, ANA));
     expect(screen.getByRole("status")).toHaveTextContent("O Relatório não está conectado. Peça a Luiz Carlos ou Ana Souza.");
   });
 
-  it("sem administrador", () => {
-    notice(withAdmins());
+  it("sem administrador", async () => {
+    await notice(withAdmins());
     expect(screen.getByRole("status")).toHaveTextContent(
       "O Relatório não está conectado. Fale com quem opera a instalação para conectar um agente.",
     );
   });
 
-  it("quem enviou é o único administrador ou a lista não carregou", () => {
-    notice(withAdmins(LUIZ), LUIZ.id);
+  it("quem enviou é o único administrador ou a lista não carregou", async () => {
+    await notice(withAdmins(LUIZ), LUIZ.id);
     expect(screen.getByRole("status")).toHaveTextContent(/^O Relatório não está conectado\.$/);
   });
 
-  it("sem a lista no cache, diz só que o agente não está conectado", () => {
-    notice(null);
+  it("sem a lista no cache, diz só que o agente não está conectado", async () => {
+    await notice(null);
     expect(screen.getByRole("status")).toHaveTextContent(/^O Relatório não está conectado\.$/);
   });
 
-  it("os administradores vêm do SWR, sem leitura própria", () => {
-    notice(withAdmins(LUIZ));
+  it("os administradores vêm do SWR, sem leitura própria", async () => {
+    await notice(withAdmins(LUIZ));
     expect(screen.getByRole("status")).toHaveTextContent("Peça a Luiz Carlos.");
     act(() => void mutateCache(AGENTS_KEY, withAdmins(ANA), { revalidate: false }));
     expect(screen.getByRole("status")).toHaveTextContent("Peça a Ana Souza.");

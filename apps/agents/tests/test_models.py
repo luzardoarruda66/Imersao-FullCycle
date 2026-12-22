@@ -1,10 +1,13 @@
 import litellm
 import pytest
 from google.adk.models.lite_llm import LiteLlm
+from google.adk.models.llm_request import LlmRequest
+from google.genai import types
 
 from agents_service.config import Settings
 from agents_service.models import (
     ECHO_REPLY,
+    ECHO_SLOW_S,
     MAX_OUTPUT_TOKENS,
     MODEL_TIMEOUT_S,
     REASONING_EFFORT,
@@ -56,6 +59,22 @@ def test_teste_eco_vira_o_modelo_falso() -> None:
 
     assert isinstance(model, EchoLlm)
     assert ECHO_REPLY
+
+
+@pytest.mark.parametrize(("texto", "waits"), [("Quem é você? #lento", [ECHO_SLOW_S]), ("Quem é você?", [])])
+async def test_teste_eco_com_a_marca_espera_antes_de_responder(texto: str, waits: list[float]) -> None:
+    slept: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    request = LlmRequest(contents=[types.Content(role="user", parts=[types.Part(text=texto)])])
+    [response] = [item async for item in EchoLlm(sleep=sleep).generate_content_async(request)]
+
+    assert slept == waits
+    assert response.content is not None and response.content.parts is not None
+    assert response.content.parts[0].text == ECHO_REPLY
+    assert ECHO_SLOW_S < MODEL_TIMEOUT_S
 
 
 def test_custo_pelo_cost_per_token_dos_tokens_informados(monkeypatch: pytest.MonkeyPatch) -> None:

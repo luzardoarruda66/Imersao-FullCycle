@@ -24,6 +24,7 @@ dev = [
 ]
 
 [project.scripts]
+avaliar = "agents_service.evaluation:main"
 openapi = "agents_service.openapi:main"
 
 [build-system]

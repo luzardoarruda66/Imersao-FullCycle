@@ -1,6 +1,7 @@
 """O modelo dos agentes: o `LiteLlm` do provedor, ou o modelo falso `teste/eco` (LLD, "Provedor do modelo")."""
 
-from collections.abc import AsyncGenerator
+import asyncio
+from collections.abc import AsyncGenerator, Awaitable, Callable
 
 import litellm
 from google.adk.models.base_llm import BaseLlm
@@ -23,22 +24,37 @@ REASONING_EFFORT = "none"
 MODEL_TIMEOUT_S = 20.0
 # O que o `teste/eco` responde, sempre.
 ECHO_REPLY = "Olá! Sou o Assistente, em modo de teste."
+# O pedido com a marca faz o `teste/eco` demorar, para o teste de navegador agir com o pedido aberto. Abaixo de
+# `MODEL_TIMEOUT_S`.
+ECHO_SLOW_MARKER = "#lento"
+ECHO_SLOW_S = 6.0
 
 
 class EchoLlm(BaseLlm):
     """Responde sempre `ECHO_REPLY`, com uso zero, sem chamar provedor. Só com `AGENTS_ENV=test`."""
 
     model: str = FAKE_MODEL
+    # Trocado nos testes.
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
 
     async def generate_content_async(
         self, llm_request: LlmRequest, stream: bool = False
     ) -> AsyncGenerator[LlmResponse]:
+        if ECHO_SLOW_MARKER in _last_user_text(llm_request):
+            await self.sleep(ECHO_SLOW_S)
         yield LlmResponse(
             content=types.Content(role="model", parts=[types.Part(text=ECHO_REPLY)]),
             usage_metadata=types.GenerateContentResponseUsageMetadata(
                 prompt_token_count=0, candidates_token_count=0, total_token_count=0
             ),
         )
+
+
+def _last_user_text(llm_request: LlmRequest) -> str:
+    for content in reversed(llm_request.contents):
+        if content.role == "user":
+            return "".join(part.text or "" for part in content.parts or [])
+    return ""
 
 
 def build_model(settings: Settings) -> BaseLlm:

@@ -710,7 +710,11 @@ identificador), e o `conversa_visivel` faz o `web` reler a lateral.
   abrir. Sem a lista, a seção Agentes mostra só a ação, como no frame "Lista indisponível".
 - O papel na tela vem de `administradores` (quem pede é administrador quando está nela), e não do
   membro da sessão, para mudar junto com a lista: a recusa `somente_administrador` relê a lista, e
-  os botões somem. A conferência que vale é a da API.
+  os botões somem. Sem a lista, o papel vem do membro da sessão, para a ação mostrar "Gerenciar
+  agentes" ao administrador, como no frame "Lista indisponível, admin". A conferência que vale é a
+  da API.
+- Os erros de conectar e desconectar aparecem num toast, como desenham os frames "Erro ao
+  conectar", "Sem papel ao conectar" e "Erro ao desconectar"; no erro, a confirmação fecha.
 - O indicador do agente vem de `agentes_respondendo` e do `agente_respondendo`, e não do
   `digitando`. Some no evento falso, na chegada da mensagem do bot ou, por segurança, ao fim da
   `validade do identificador de pedido`, contada no cliente. O indicador e a resposta do agente são

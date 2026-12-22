@@ -11,8 +11,14 @@ from google.genai import types
 
 from agents_service.config import FAKE_MODEL, Settings
 
+# Sem isto, o LiteLLM imprime avisos no stdout a cada erro do provedor, fora do log.
+litellm.suppress_debug_info = True
+
 # Teto de tokens de saída do pedido comum (spec da F1-08, "Valores de regra novos").
 MAX_OUTPUT_TOKENS = 500
+# O raciocínio sai do mesmo teto de tokens de saída e, ligado, pode gastá-lo antes da resposta. O LiteLLM traduz o valor
+# para cada provedor.
+REASONING_EFFORT = "none"
 # Tempo limite da chamada ao modelo (spec da F1-08).
 MODEL_TIMEOUT_S = 20.0
 # O que o `teste/eco` responde, sempre.
@@ -45,6 +51,9 @@ def build_model(settings: Settings) -> BaseLlm:
         api_key=settings.model_api_key.get_secret_value(),
         timeout=MODEL_TIMEOUT_S,
         num_retries=0,
+        reasoning_effort=REASONING_EFFORT,
+        # O modelo que não raciocina recusaria o parâmetro: o LiteLLM o retira.
+        drop_params=True,
     )
 
 

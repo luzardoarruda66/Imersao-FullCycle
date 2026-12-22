@@ -11,7 +11,8 @@ BOT_ROUTE_TIMEOUT_S = 5.0
 # Cópia do `tamanho da mensagem` da API do chat (LLD, "Valores e configuração"): projetos independentes.
 MESSAGE_TEXT_MAX = 4000
 
-Desfecho = Literal["respondido", "falhou"]
+# O desfecho que a rota da resposta aceita.
+DesfechoDaResposta = Literal["respondido", "falhou"]
 
 
 class CatalogEntry(BaseModel):
@@ -45,7 +46,7 @@ class ChatApiClient:
         if not response.is_success:
             raise ChatApiError(response.status_code, _error_code(response))
 
-    async def post_reply(self, request_id: str, texto: str, desfecho: Desfecho) -> None:
+    async def post_reply(self, request_id: str, texto: str, desfecho: DesfechoDaResposta) -> None:
         """Grava a resposta do bot ao pedido; o 409 `pedido_encerrado` diz que o pedido já fechou."""
         response = await self._http.post(
             f"/v1/bot/pedidos/{request_id}/resposta", json={"texto": texto, "desfecho": desfecho}

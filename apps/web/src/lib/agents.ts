@@ -16,9 +16,12 @@ export type AgentRef = Pick<Agent, "id" | "nome" | "usuario">;
 /** O fuso do produto, que vale quando o navegador não manda um fuso válido no envio. */
 export const DEFAULT_TIME_ZONE = "America/Sao_Paulo";
 
+/** O `Intl` também aceita `+03:00` e nomes em minúsculas, que o Serviço de agentes recusa. */
+const IANA_NAME = /^(UTC|[A-Z][A-Za-z_]+(\/[A-Za-z0-9_+-]+)+)$/;
+
 /** O fuso é um nome IANA que o `Intl` conhece, de até 64 caracteres, como o Serviço de agentes aceita. */
 export function isTimeZone(value: string): boolean {
-  if (value.length === 0 || value.length > 64) return false;
+  if (value.length > 64 || !IANA_NAME.test(value)) return false;
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: value });
     return true;

@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from collections.abc import AsyncGenerator, Iterator
 
 import fakeredis
@@ -13,6 +14,7 @@ from pydantic import Field
 
 from agents_service import rate_limit
 from agents_service.config import get_settings
+from agents_service.logs import SILENCED_LOGGERS, TYPE_ONLY_LOGGERS
 
 CHAT_API_URL = "http://chat-api:3001"
 BOT_TOKEN = "bot-token-de-teste-com-mais-de-32-caracteres"
@@ -30,6 +32,18 @@ def _settings(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BOT_TOKEN", BOT_TOKEN)
     monkeypatch.setenv("AGENTS_ENV", "test")
     get_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def _restore_logging() -> Iterator[None]:
+    """O `configure_logging`, que o `lifespan` chama, vale para o processo: cada teste devolve o que achou."""
+    loggers = [logging.getLogger(name) for name in ("agents_service", *SILENCED_LOGGERS, *TYPE_ONLY_LOGGERS)]
+    before = [(item, item.level, item.handlers[:], item.filters[:]) for item in loggers]
+    yield
+    for item, level, handlers, filters in before:
+        item.setLevel(level)
+        item.handlers[:] = handlers
+        item.filters[:] = filters
 
 
 @pytest.fixture(autouse=True)
@@ -52,7 +66,7 @@ def chat_api() -> Iterator[respx.MockRouter]:
 
 
 class ScriptedLlm(BaseLlm):
-    """O modelo falso dos testes: responde `reply`, levanta `error`, demora `delay_s` e informa o uso pedido."""
+    """O modelo dos testes: responde `reply`, levanta `error`, demora `delay_s` e informa o uso e o fim pedidos."""
 
     model: str = "teste/roteirizado"
     reply: str = "Olá, sou o Assistente."
@@ -60,6 +74,9 @@ class ScriptedLlm(BaseLlm):
     delay_s: float = 0
     prompt_tokens: int = 100
     completion_tokens: int = 50
+    usage: bool = True
+    finish_reason: types.FinishReason | None = None
+    error_code: str | None = None
     requests: list[LlmRequest] = Field(default_factory=list)
 
     async def generate_content_async(
@@ -76,5 +93,9 @@ class ScriptedLlm(BaseLlm):
                 prompt_token_count=self.prompt_tokens,
                 candidates_token_count=self.completion_tokens,
                 total_token_count=self.prompt_tokens + self.completion_tokens,
-            ),
+            )
+            if self.usage
+            else None,
+            finish_reason=self.finish_reason,
+            error_code=self.error_code,
         )

@@ -6,13 +6,14 @@ import time
 from collections.abc import Callable, Coroutine, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
+from uuid import UUID
 
-import httpx
 from google.adk.runners import Runner
 from google.genai import types
 from litellm.exceptions import Timeout as LiteLlmTimeout
 
-from agents_service.chat_api import MESSAGE_TEXT_MAX, ChatApiClient, ChatApiError
+from agents_service.chat_api import MESSAGE_TEXT_MAX, ChatApiClient, ChatApiError, DesfechoDaResposta
+from agents_service.config import FAKE_MODEL
 from agents_service.models import MODEL_TIMEOUT_S, UnknownPrice, request_cost
 from agents_service.pedidos import PedidoIn
 
@@ -22,7 +23,8 @@ COST_CEILING_USD = 0.01
 # frame "Agente não conseguiu" (`196:51781`), sem o "resumo", que é de outro agente.
 FAILED_REPLY = "Não consegui atender a este pedido agora. Tente de novo em instantes."
 
-Desfecho = Literal["respondido", "falhou", "descartado", "nao_gravado"]
+# O desfecho do atendimento, que vai para o log.
+DesfechoDoPedido = DesfechoDaResposta | Literal["descartado", "nao_gravado"]
 Motivo = Literal["erro_modelo", "tempo_esgotado", "teto", "resposta_vazia"]
 
 logger = logging.getLogger(__name__)
@@ -30,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class Outcome:
-    desfecho: Desfecho
+    desfecho: DesfechoDoPedido
     motivo: Motivo | None
     custo_usd: float | None
 
@@ -40,6 +42,15 @@ class _Answer:
     texto: str
     motivo: Motivo | None
     custo_usd: float | None
+
+
+@dataclass(frozen=True)
+class _ModelRun:
+    texto: str
+    # Falso quando o modelo não terminou por parada normal.
+    complete: bool
+    prompt_tokens: int
+    completion_tokens: int
 
 
 def _log_level(outcome: Outcome) -> int:
@@ -64,31 +75,61 @@ class Attendant:
         self._model_name = model_name
         self._cost_of = cost_of
         self._model_timeout_s = model_timeout_s
+        self._in_progress: set[UUID] = set()
 
     def knows(self, agente: str) -> bool:
         return agente in self._runners
 
     async def attend(self, pedido: PedidoIn, accepted_at: float | None = None) -> Outcome:
-        """Roda o agente, confere o teto, grava pela API do chat e registra uma linha de log. Nunca levanta."""
+        """Roda o agente, confere o teto, grava pela API do chat e registra uma linha de log.
+
+        Só o cancelamento sai como exceção, também com a linha de log.
+        """
         started = time.monotonic() if accepted_at is None else accepted_at
-        answer = await self._answer(pedido)
-        desfecho: Literal["respondido", "falhou"]
-        if answer.motivo is None:
-            texto, desfecho = answer.texto[:MESSAGE_TEXT_MAX], "respondido"
-        else:
-            texto, desfecho = FAILED_REPLY, "falhou"
-        outcome = Outcome(desfecho, answer.motivo, answer.custo_usd)
+        if pedido.id in self._in_progress:
+            # O primeiro atendimento é quem responde: gravar aqui fecharia o pedido dele.
+            outcome = Outcome("descartado", None, None)
+            self._log(pedido, outcome, started)
+            return outcome
+        self._in_progress.add(pedido.id)
+        # Vale no cancelamento, que interrompe antes de haver outro desfecho.
+        outcome = Outcome("nao_gravado", None, None)
+        try:
+            answer = await self._answer(pedido)
+            outcome = Outcome("nao_gravado", None, answer.custo_usd)
+            outcome = await self._save(pedido, answer)
+        finally:
+            self._in_progress.discard(pedido.id)
+            self._log(pedido, outcome, started)
+        return outcome
+
+    async def _save(self, pedido: PedidoIn, answer: _Answer) -> Outcome:
+        desfecho: DesfechoDaResposta = "respondido" if answer.motivo is None else "falhou"
+        texto = answer.texto[:MESSAGE_TEXT_MAX] if answer.motivo is None else FAILED_REPLY
         try:
             await self._chat_api.post_reply(str(pedido.id), texto, desfecho)
         except ChatApiError as error:
-            gone = error.status == 409 and error.code == "pedido_encerrado"
-            outcome = Outcome("descartado" if gone else "nao_gravado", None, answer.custo_usd)
-        except httpx.HTTPError:
-            outcome = Outcome("nao_gravado", None, answer.custo_usd)
-        self._log(pedido, outcome, started)
-        return outcome
+            if error.status == 409 and error.code == "pedido_encerrado":
+                return Outcome("descartado", None, answer.custo_usd)
+            return Outcome("nao_gravado", None, answer.custo_usd)
+        except Exception as error:
+            self._log_failure("Falha ao gravar a resposta", pedido, error)
+            return Outcome("nao_gravado", None, answer.custo_usd)
+        return Outcome(desfecho, answer.motivo, answer.custo_usd)
 
     async def _answer(self, pedido: PedidoIn) -> _Answer:
+        try:
+            # O tempo limite do LiteLLM vale na chamada HTTP; este garante o teto sobre todo o atendimento.
+            async with asyncio.timeout(self._model_timeout_s):
+                run = await self._run(pedido)
+            return self._check(run)
+        except TimeoutError, LiteLlmTimeout:
+            return _Answer("", "tempo_esgotado", None)
+        except Exception as error:
+            self._log_failure("Falha do modelo", pedido, error)
+            return _Answer("", "erro_modelo", None)
+
+    async def _run(self, pedido: PedidoIn) -> _ModelRun:
         runner = self._runners[pedido.agente]
         user_id, session_id = str(pedido.solicitante.id), str(pedido.id)
         message = types.Content(
@@ -97,40 +138,52 @@ class Attendant:
         )
         prompt_tokens = completion_tokens = 0
         texts: list[str] = []
-        model_error = False
+        complete = True
         # Uma sessão por pedido, que nunca sobrevive a ele.
         await runner.session_service.create_session(app_name=runner.app_name, user_id=user_id, session_id=session_id)
         try:
-            # O tempo limite do LiteLLM vale na chamada HTTP; este garante o teto sobre todo o atendimento.
-            async with asyncio.timeout(self._model_timeout_s):
-                async for event in runner.run_async(user_id=user_id, session_id=session_id, new_message=message):
-                    if event.usage_metadata:
-                        prompt_tokens += event.usage_metadata.prompt_token_count or 0
-                        completion_tokens += event.usage_metadata.candidates_token_count or 0
-                    model_error = model_error or bool(event.error_code)
-                    if event.partial or not event.content or not event.content.parts:
-                        continue
-                    texts.extend(part.text for part in event.content.parts if part.text and not part.thought)
-        except TimeoutError, LiteLlmTimeout:
-            return _Answer("", "tempo_esgotado", None)
-        except Exception as error:
-            # Só o tipo vai para o log: a mensagem do provedor pode trazer o conteúdo.
-            logger.error("Falha do modelo: %s", type(error).__name__, extra={"pedido_id": session_id})
-            return _Answer("", "erro_modelo", None)
+            async for event in runner.run_async(user_id=user_id, session_id=session_id, new_message=message):
+                if event.usage_metadata:
+                    prompt_tokens += event.usage_metadata.prompt_token_count or 0
+                    completion_tokens += event.usage_metadata.candidates_token_count or 0
+                if event.error_code or event.finish_reason not in (None, types.FinishReason.STOP):
+                    complete = False
+                if event.partial or not event.content or not event.content.parts:
+                    continue
+                texts.extend(part.text for part in event.content.parts if part.text and not part.thought)
         finally:
-            await runner.session_service.delete_session(
-                app_name=runner.app_name, user_id=user_id, session_id=session_id
-            )
-        try:
-            cost = self._cost_of(self._model_name, prompt_tokens, completion_tokens)
-        except UnknownPrice:
+            try:
+                await runner.session_service.delete_session(
+                    app_name=runner.app_name, user_id=user_id, session_id=session_id
+                )
+            except Exception as error:
+                # A resposta já existe: a sessão que sobrou não a derruba.
+                self._log_failure("Falha ao descartar a sessão", pedido, error)
+        return _ModelRun("".join(texts).strip(), complete, prompt_tokens, completion_tokens)
+
+    def _check(self, run: _ModelRun) -> _Answer:
+        cost: float | None = None
+        # O LiteLLM informa zero quando o provedor não manda o uso: sem ele, o custo não pode ser conferido.
+        measured = run.prompt_tokens > 0 and (run.completion_tokens > 0 or not run.texto)
+        if measured or self._model_name == FAKE_MODEL:
+            try:
+                cost = self._cost_of(self._model_name, run.prompt_tokens, run.completion_tokens)
+            except UnknownPrice:
+                return _Answer("", "teto", None)
+            if cost > COST_CEILING_USD:
+                return _Answer("", "teto", cost)
+        if not run.complete:
+            # Cortada pelo teto de tokens, pelo filtro do provedor ou por erro: o texto parcial não vale.
+            return _Answer("", "erro_modelo", cost)
+        if cost is None:
             return _Answer("", "teto", None)
-        if cost > COST_CEILING_USD:
-            return _Answer("", "teto", cost)
-        texto = "".join(texts).strip()
-        if not texto:
-            return _Answer("", "erro_modelo" if model_error else "resposta_vazia", cost)
-        return _Answer(texto, None, cost)
+        if not run.texto:
+            return _Answer("", "resposta_vazia", cost)
+        return _Answer(run.texto, None, cost)
+
+    def _log_failure(self, message: str, pedido: PedidoIn, error: Exception) -> None:
+        # Só o tipo vai para o log: a mensagem da exceção pode trazer o conteúdo.
+        logger.error("%s: %s", message, type(error).__name__, extra={"pedido_id": str(pedido.id)})
 
     def _log(self, pedido: PedidoIn, outcome: Outcome, started: float) -> None:
         fields: dict[str, Any] = {
@@ -159,7 +212,7 @@ class Dispatcher:
     def _done(self, task: asyncio.Task[Any]) -> None:
         self._tasks.discard(task)
         if not task.cancelled() and task.exception() is not None:
-            logger.error("Atendimento terminou com exceção", exc_info=task.exception())
+            logger.error("Atendimento terminou com exceção: %s", type(task.exception()).__name__)
 
     async def drain(self) -> None:
         while self._tasks:

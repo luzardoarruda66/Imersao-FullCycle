@@ -85,7 +85,7 @@ describe("sendMessageSchema", () => {
       return result.success && result.data.fuso;
     };
     expect(parse("America/Recife")).toBe("America/Recife");
-    for (const fuso of [undefined, "", "Marte/Olimpo", "a".repeat(65)]) expect(parse(fuso)).toBe("America/Sao_Paulo");
+    for (const fuso of [undefined, "", "Marte/Olimpo", "+03:00", "america/sao_paulo", "a".repeat(65)]) expect(parse(fuso)).toBe("America/Sao_Paulo");
   });
 });
 

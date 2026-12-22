@@ -4,10 +4,16 @@ import httpx
 import pytest
 import respx
 
+from agents_service.logs import configure_logging
 from tests.conftest import ScriptedLlm
 from tests.support import TEXTO_DO_PEDIDO, attendant, pedido
 
 RESPOSTA = "Olá! segredo-da-resposta"
+
+
+@pytest.fixture(autouse=True)
+def _service_logging() -> None:
+    configure_logging()
 
 
 def _end_lines(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
@@ -15,8 +21,8 @@ def _end_lines(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
 
 
 def _assert_no_text(caplog: pytest.LogCaptureFixture) -> None:
-    # As linhas do serviço; o log do próprio ADK fica fora do controle do atendimento.
-    for record in (record for record in caplog.records if record.name.startswith("agents_service")):
+    # De todos os loggers, inclusive os do ADK e do LiteLLM.
+    for record in caplog.records:
         rendered = f"{record.getMessage()} {record.__dict__}"
         assert TEXTO_DO_PEDIDO not in rendered
         assert "segredo-do-pedido" not in rendered

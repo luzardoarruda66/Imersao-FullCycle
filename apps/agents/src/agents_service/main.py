@@ -17,6 +17,7 @@ from agents_service.catalog import APP_BUILDERS, CATALOG
 from agents_service.chat_api import ChatApiClient
 from agents_service.config import get_settings
 from agents_service.errors import install_error_handlers
+from agents_service.logs import configure_logging
 from agents_service.models import build_model
 from agents_service.pedidos import router as pedidos_router
 from agents_service.rate_limit import RateLimiter
@@ -31,6 +32,7 @@ class Health(BaseModel):
 def _lifespan(now: Callable[[], float]) -> Callable[[FastAPI], Any]:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        configure_logging()
         # Falta de variável obrigatória derruba a subida, com o nome da variável na mensagem.
         settings = get_settings()
         client = ChatApiClient(str(settings.chat_api_url), settings.bot_token.get_secret_value())

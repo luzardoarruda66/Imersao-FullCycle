@@ -160,7 +160,7 @@ disparo ao Serviço de agentes`.
 
 | Operação | Recebe | Devolve | Garante |
 | --- | --- | --- | --- |
-| Gerar resposta | Instruções do agente, texto do pedido e teto de tokens de saída | Texto e custo da chamada | Desiste depois do `tempo limite da chamada ao modelo`; erro ou tempo esgotado viram o desfecho `falhou` ("Pedido ao agente"). Nunca há resposta simulada: o modelo falso (`MODEL=teste/eco`) só é aceito com `AGENTS_ENV=test`, e o `Settings` recusa a subida com ele em qualquer outro ambiente. *Detalhe `planejado` (plano da F08-T04):* o custo é o que o `cost_per_token` do LiteLLM calcula dos tokens de entrada e de saída que a resposta informa; um modelo sem preço conhecido pelo LiteLLM conta como teto atingido, porque o teto não pode ser conferido. As novas tentativas do LiteLLM ficam desligadas: uma chamada só por pedido |
+| Gerar resposta | Instruções do agente, texto do pedido e teto de tokens de saída | Texto e custo da chamada | Desiste depois do `tempo limite da chamada ao modelo`; erro ou tempo esgotado viram o desfecho `falhou` ("Pedido ao agente"). Nunca há resposta simulada: o modelo falso (`MODEL=teste/eco`) só é aceito com `AGENTS_ENV=test`, e o `Settings` recusa a subida com ele em qualquer outro ambiente. *Detalhe `planejado` (plano da F08-T04):* o custo é o que o `cost_per_token` do LiteLLM calcula dos tokens de entrada e de saída que a resposta informa; um modelo sem preço conhecido pelo LiteLLM conta como teto atingido, porque o teto não pode ser conferido; o mesmo vale para a resposta sem contagem de tokens. Resposta cortada (fim diferente da parada normal) é erro do modelo, mesmo com texto parcial. O raciocínio do modelo vai desligado, para não gastar os tokens de saída. As novas tentativas do LiteLLM ficam desligadas: uma chamada só por pedido |
 
 ## 3. Conceitos transversais de implementação
 
@@ -333,12 +333,14 @@ a lista completa do que nunca vai para o log estão a definir.
 
 *Fim do pedido a agente (`planejado`, plano da F08-T04):* uma linha por pedido aceito, com os
 campos `pedido_id`, `agente` (o id do catálogo), `desfecho` (`respondido`, `falhou`, `descartado`
-quando a API do chat responde `pedido_encerrado`, ou `nao_gravado` quando a gravação falha por
-outro motivo), `motivo` no `falhou` (`erro_modelo`, `tempo_esgotado`, `teto` ou `resposta_vazia`),
+quando a API do chat responde `pedido_encerrado` ou o mesmo id já está em atendimento, ou
+`nao_gravado` quando a gravação falha por outro motivo ou o processo para no meio), `motivo` no `falhou` (`erro_modelo`, `tempo_esgotado`, `teto` ou `resposta_vazia`),
 `duracao_ms` (do aceite ao fim da gravação) e `custo_usd`. Nunca o texto do pedido nem o da
 resposta. O nível segue a tabela: `teto` em warn; `erro_modelo`, `tempo_esgotado` e `nao_gravado`
-em error; o resto em info. No Serviço de agentes, os campos vão no `extra` do `logging` da
-biblioteca padrão, até a biblioteca de log ser escolhida.
+em error; o resto em info. O Serviço de agentes grava uma linha de JSON por registro, com o
+`logging` da biblioteca padrão e os campos no `extra`. A exceção sai com o tipo e a pilha, sem a
+mensagem, e os registros do ADK, do LiteLLM e dos clientes HTTP ficam mudos: eles gravam o texto do
+pedido e o corpo do erro do provedor.
 
 ### Configuração
 
@@ -619,7 +621,7 @@ Legenda: só o estado aberto aceita transição; os outros cinco são finais.
   F08-T04):* numa transação só, a linha do pedido é travada; se já existe a ação de bot do tipo
   resposta, a rota devolve a mensagem dela; senão, o pedido sai de aberto pelo `UPDATE`
   condicional, e a mensagem, a ação e os contadores são gravados. Duas respostas ao mesmo tempo
-  gravam uma mensagem. A mensagem do bot nasce no momento do relógio da API e cita a mensagem do
+  gravam uma mensagem. A mensagem do bot nasce, como a das pessoas, na hora real do servidor (`new Date()`), e cita a mensagem do
   pedido mesmo que ela tenha sido apagada (a citação mostra "apagada"). Ninguém a edita nem apaga:
   só o autor pode, e o bot não tem sessão.
 - **Quem pediu e qual agente** vêm do pedido, e não do bot que chama ("Segurança").

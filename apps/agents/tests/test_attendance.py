@@ -1,5 +1,9 @@
+import asyncio
 import json
+import logging
+from typing import Any
 
+import httpx
 import pytest
 import respx
 from google.genai import types
@@ -139,3 +143,98 @@ async def test_teste_eco_responde_sempre_o_mesmo_texto(chat_api: respx.MockRoute
 
     assert first_body == _reply(chat_api)[1] == {"texto": ECHO_REPLY, "desfecho": "respondido"}
     assert first.custo_usd == second.custo_usd == 0
+
+
+@pytest.mark.parametrize(
+    ("model", "desfecho_enviado"),
+    [
+        (ScriptedLlm(reply="Olá! segredo-da-resposta"), "respondido"),
+        (ScriptedLlm(error=RuntimeError("segredo-da-resposta")), "falhou"),
+    ],
+)
+async def test_resposta_e_nao_consegui_depois_da_desconexao_sao_descartados_sem_nova_tentativa(
+    chat_api: respx.MockRouter, caplog: pytest.LogCaptureFixture, model: ScriptedLlm, desfecho_enviado: str
+) -> None:
+    caplog.set_level(logging.INFO)
+    encerrado = {"error": {"code": "pedido_encerrado", "message": "Este pedido já foi encerrado.", "details": None}}
+    chat_api["resposta"].mock(return_value=httpx.Response(409, json=encerrado))
+
+    async with attendant(model) as (service, _):
+        outcome = await service.attend(pedido())
+
+    assert chat_api["resposta"].call_count == 1
+    assert _reply(chat_api)[1]["desfecho"] == desfecho_enviado
+    assert outcome.desfecho == "descartado"
+    [line] = [record for record in caplog.records if hasattr(record, "desfecho")]
+    assert (line.__dict__["desfecho"], line.levelno) == ("descartado", logging.INFO)
+    for record in (record for record in caplog.records if record.name.startswith("agents_service")):
+        rendered = f"{record.getMessage()} {record.__dict__}"
+        assert "segredo-do-pedido" not in rendered
+        assert "segredo-da-resposta" not in rendered
+
+
+@pytest.mark.parametrize(
+    "end",
+    [
+        {"finish_reason": types.FinishReason.MAX_TOKENS},
+        {"finish_reason": types.FinishReason.SAFETY},
+        {"error_code": "MAX_TOKENS"},
+    ],
+)
+async def test_resposta_cortada_grava_nao_consegui(chat_api: respx.MockRouter, end: dict[str, Any]) -> None:
+    async with attendant(ScriptedLlm(reply="Olá, sou o Assis", **end)) as (service, _):
+        outcome = await service.attend(pedido())
+
+    assert _reply(chat_api)[1] == {"texto": FAILED_REPLY, "desfecho": "falhou"}
+    assert (outcome.desfecho, outcome.motivo, outcome.custo_usd) == ("falhou", "erro_modelo", 0.001)
+
+
+@pytest.mark.parametrize("usage", [{"usage": False}, {"prompt_tokens": 0, "completion_tokens": 0}])
+async def test_sem_o_uso_do_modelo_real_conta_como_teto(chat_api: respx.MockRouter, usage: dict[str, Any]) -> None:
+    async with attendant(ScriptedLlm(**usage)) as (service, _):
+        outcome = await service.attend(pedido())
+
+    assert _reply(chat_api)[1] == {"texto": FAILED_REPLY, "desfecho": "falhou"}
+    assert (outcome.motivo, outcome.custo_usd) == ("teto", None)
+
+
+async def test_falha_ao_criar_a_sessao_grava_nao_consegui(
+    chat_api: respx.MockRouter, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def broken(**_: Any) -> None:
+        raise RuntimeError("sessões fora")
+
+    async with attendant(ScriptedLlm()) as (service, runner):
+        monkeypatch.setattr(runner.session_service, "create_session", broken)
+        outcome = await service.attend(pedido())
+
+    assert _reply(chat_api)[1] == {"texto": FAILED_REPLY, "desfecho": "falhou"}
+    assert (outcome.desfecho, outcome.motivo) == ("falhou", "erro_modelo")
+    assert len([record for record in caplog.records if hasattr(record, "desfecho")]) == 1
+
+
+async def test_pedido_repetido_em_andamento_nao_atrapalha_o_primeiro(chat_api: respx.MockRouter) -> None:
+    item = pedido()
+    model = ScriptedLlm(delay_s=0.05)
+
+    async with attendant(model) as (service, _):
+        first = asyncio.create_task(service.attend(item))
+        await asyncio.sleep(0.01)
+        second = await service.attend(item)
+        assert chat_api["resposta"].call_count == 0
+        outcome = await first
+
+    assert (second.desfecho, outcome.desfecho) == ("descartado", "respondido")
+    assert len(model.requests) == chat_api["resposta"].call_count == 1
+
+
+async def test_pedido_cancelado_na_parada_tambem_registra_o_fim(caplog: pytest.LogCaptureFixture) -> None:
+    async with attendant(ScriptedLlm(delay_s=5)) as (service, _):
+        task = asyncio.create_task(service.attend(pedido()))
+        await asyncio.sleep(0.01)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    [line] = [record for record in caplog.records if hasattr(record, "desfecho")]
+    assert line.__dict__["desfecho"] == "nao_gravado"

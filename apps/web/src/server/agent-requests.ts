@@ -4,9 +4,6 @@ import { callChatApi } from "./chat-api";
 import { config } from "./config";
 import { getSessionState, type Member } from "./session";
 
-export { DEFAULT_TIME_ZONE } from "@/lib/agents";
-export type { RefusedRequest } from "@/lib/agents";
-
 /** Quanto o disparo espera o Serviço de agentes aceitar o pedido antes de desistir e recusá-lo como `nao_recebido`. */
 export const DISPATCH_TIMEOUT_MS = 3000;
 

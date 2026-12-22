@@ -7,6 +7,7 @@ from agents_service.models import (
     ECHO_REPLY,
     MAX_OUTPUT_TOKENS,
     MODEL_TIMEOUT_S,
+    REASONING_EFFORT,
     EchoLlm,
     UnknownPrice,
     build_model,
@@ -24,8 +25,30 @@ def test_litellm_com_a_chave_o_tempo_limite_e_sem_novas_tentativas(monkeypatch: 
 
     assert isinstance(model, LiteLlm)
     assert model.model == "gemini/gemini-2.5-flash"
-    assert model._additional_args == {"api_key": "chave-falsa", "timeout": 20, "num_retries": 0}
+    assert model._additional_args == {
+        "api_key": "chave-falsa",
+        "timeout": 20,
+        "num_retries": 0,
+        "reasoning_effort": "none",
+        "drop_params": True,
+    }
     assert (MODEL_TIMEOUT_S, MAX_OUTPUT_TOKENS) == (20, 500)
+
+
+@pytest.mark.parametrize(
+    ("model", "expected"),
+    [
+        ("gemini-2.5-flash", {"thinkingConfig": {"thinkingBudget": 0, "includeThoughts": False}}),
+        # Não raciocina: o parâmetro sai, em vez de o LiteLLM levantar.
+        ("gemini-2.0-flash", {}),
+    ],
+)
+def test_o_raciocinio_fica_desligado_ou_o_parametro_sai(model: str, expected: dict[str, object]) -> None:
+    params = litellm.get_optional_params(
+        model=model, custom_llm_provider="gemini", reasoning_effort=REASONING_EFFORT, drop_params=True
+    )
+
+    assert params == expected
 
 
 def test_teste_eco_vira_o_modelo_falso() -> None:

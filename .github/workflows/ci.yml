@@ -15,22 +15,71 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # PR que só muda arquivos `.md` dispensa as conferências: os cinco jobs abaixo rodam assim mesmo e
+  # terminam verdes sem subir o ambiente, porque a proteção da `main` exige os cinco nomes e um
+  # workflow pulado por `paths-ignore` deixaria as conferências pendentes para sempre. O push na
+  # `main` e qualquer falha deste job rodam tudo.
+  mudancas:
+    name: mudancas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      so-markdown: ${{ steps.arquivos.outputs.so-markdown }}
+    steps:
+      - name: Conferir se o PR só muda Markdown
+        id: arquivos
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENTO: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          ARQUIVOS: ${{ github.event.pull_request.changed_files }}
+        run: |
+          # A API lista no máximo 3.000 arquivos por PR; acima disso, roda tudo.
+          if [ "$EVENTO" != pull_request ] || [ "$ARQUIVOS" -gt 3000 ]; then
+            echo "so-markdown=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Arquivo renomeado conta pelo nome antigo também: tirar um `.ts` não é mudança só de Markdown.
+          outros=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[]
+            | [.filename, (.previous_filename // empty)][]
+            | select(endswith(".md") | not)')
+          if [ -z "$outros" ]; then
+            echo "so-markdown=true" >> "$GITHUB_OUTPUT"
+            echo "Só Markdown: as conferências ficam dispensadas."
+          else
+            echo "so-markdown=false" >> "$GITHUB_OUTPUT"
+            printf 'Arquivos além de Markdown:\n%s\n' "$outros"
+          fi
+
   navegador:
     name: navegador
+    needs: mudancas
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Só Markdown, conferência dispensada
+        if: needs.mudancas.outputs.so-markdown == 'true'
+        run: echo "O PR só muda arquivos .md."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.mudancas.outputs.so-markdown != 'true'
         with:
           persist-credentials: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: needs.mudancas.outputs.so-markdown != 'true'
         with:
           path: .pnpm-store
           key: pnpm-navegador-${{ hashFiles('apps/*/pnpm-lock.yaml', 'packages/*/pnpm-lock.yaml') }}
           restore-keys: pnpm-navegador-
       - name: Liberar a escrita no diretório montado
+        if: needs.mudancas.outputs.so-markdown != 'true'
         run: mkdir -p .pnpm-store && chmod -R a+rwX .
       - name: Conferir
+        if: needs.mudancas.outputs.so-markdown != 'true'
         run: ./scripts/ci.sh navegador
       - name: Logs dos serviços
         if: failure()
@@ -50,6 +99,8 @@ jobs:
 
   codigo:
     name: ${{ matrix.projeto }}
+    needs: mudancas
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -57,18 +108,25 @@ jobs:
       matrix:
         projeto: [chat-events, chat-api, web, agents]
     steps:
+      - name: Só Markdown, conferência dispensada
+        if: needs.mudancas.outputs.so-markdown == 'true'
+        run: echo "O PR só muda arquivos .md."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.mudancas.outputs.so-markdown != 'true'
         with:
           persist-credentials: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: needs.mudancas.outputs.so-markdown != 'true'
         with:
           path: .pnpm-store
           key: pnpm-${{ matrix.projeto }}-${{ hashFiles('apps/*/pnpm-lock.yaml', 'packages/*/pnpm-lock.yaml') }}
           restore-keys: pnpm-${{ matrix.projeto }}-
       # Os contêineres rodam como `node` (uid 1000), e o dono do diretório no runner é outro.
       - name: Liberar a escrita no diretório montado
+        if: needs.mudancas.outputs.so-markdown != 'true'
         run: mkdir -p .pnpm-store && chmod -R a+rwX .
       - name: Conferir
+        if: needs.mudancas.outputs.so-markdown != 'true'
         run: ./scripts/ci.sh ${{ matrix.projeto }}
       - name: Logs dos serviços
         if: failure()

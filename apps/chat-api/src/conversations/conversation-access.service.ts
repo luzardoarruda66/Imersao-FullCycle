@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { type EntityManager, Repository } from 'typeorm';
 import { ConversationParticipantEntity } from '../database/entities/conversation-participant.entity.js';
 import { ConversationEntity } from '../database/entities/conversation.entity.js';
 import { PeopleService } from '../accounts/people.service.js';
@@ -35,12 +35,13 @@ export class ConversationAccessService {
 
   /**
    * Quem participa da conversa: todos os membros no canal público (a F1-02 não grava os participantes dele), os
-   * participantes no resto. Os bots ficam fora do canal público: sem contador, notificação, menção nem eventos.
+   * participantes no resto. Dentro de uma transação, passe o `manager` dela. Os bots ficam fora do canal público: sem contador, notificação, menção nem eventos.
    */
-  async participantIds(conversation: Pick<ConversationEntity, 'id' | 'type'>): Promise<string[]> {
+  async participantIds(conversation: Pick<ConversationEntity, 'id' | 'type'>, manager?: EntityManager): Promise<string[]> {
     if (conversation.type === 'canal_publico') {
-      return this.people.memberIds();
+      return this.people.memberIds(manager);
     }
-    return (await this.participants.find({ where: { conversationId: conversation.id } })).map((row) => row.personId);
+    const participants = manager?.getRepository(ConversationParticipantEntity) ?? this.participants;
+    return (await participants.find({ where: { conversationId: conversation.id } })).map((row) => row.personId);
   }
 }

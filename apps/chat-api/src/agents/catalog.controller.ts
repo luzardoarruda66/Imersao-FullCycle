@@ -24,9 +24,9 @@ export class CatalogController {
   @Put()
   @HttpCode(204)
   async register(@Body({ schema: catalogSchema }) body: CatalogDto) {
-    const { disconnected, notices } = await this.catalog.register(body.agentes);
+    const { disconnected, disconnection } = await this.catalog.register(body.agentes);
     // Depois do commit, na ordem da rota de conexão: os bots desconectados, os avisos e o respondendo falso.
     await this.announcer.announce(disconnected);
-    await this.disconnection.publish(notices);
+    await this.disconnection.publish(disconnection);
   }
 }

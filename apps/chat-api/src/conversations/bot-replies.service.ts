@@ -2,14 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { ChatMessage, ReadCounts } from 'chat-events';
 import { DataSource } from 'typeorm';
-import { v7 as uuidv7 } from 'uuid';
 import { AgentActivityPublisher, type StoppedRequest } from '../agents/agent-activity.publisher.js';
 import { AgentRequestsService, requestClosed, requestNotFound } from '../agents/agent-requests.service.js';
 import { UUID } from '../common/uuid.js';
-import { BotActionEntity } from '../database/entities/bot-action.entity.js';
 import type { ConversationEntity } from '../database/entities/conversation.entity.js';
-import { MessageEntity } from '../database/entities/message.entity.js';
 import type { BotReplyDto } from './bot-replies.schemas.js';
+import { insertBotMessages } from './bot-messages.js';
 import { ConversationAccessService } from './conversation-access.service.js';
 import { ConversationEvents } from './conversation-events.service.js';
 import { MessagesService } from './messages.service.js';
@@ -79,23 +77,13 @@ export class BotRepliesService {
       if (closed.result === 'encerrado' || !closed.stopped) return { kind: 'encerrado', stopped: closed.stopped };
 
       const conversation = { id: request.conversation_id, type: request.conversation_type };
-      const messageId = uuidv7();
-      // O momento real, como no envio: a mensagem do bot entra depois da mensagem do pedido no histórico.
-      const createdAt = new Date();
-      await manager.insert(MessageEntity, {
-        id: messageId,
-        conversationId: conversation.id,
-        authorId: request.bot_id,
-        text: dto.texto,
-        createdAt,
-        updatedAt: createdAt,
-        quotedMessageId: request.message_id,
-      });
-      await manager.insert(BotActionEntity, { id: uuidv7(), agentRequestId: id, type: 'resposta', messageId, createdAt, updatedAt: createdAt });
+      const [messageId] = await insertBotMessages(manager, [
+        { requestId: id, botId: request.bot_id, conversationId: conversation.id, quotedMessageId: request.message_id, text: dto.texto, action: 'resposta' },
+      ]);
       // Os participantes já deixam o bot de fora; a ordem fixa evita impasse com um envio que some nas mesmas linhas.
-      const recipients = (await this.access.participantIds(conversation)).sort();
+      const recipients = (await this.access.participantIds(conversation, manager)).sort();
       const counts = await addMessageCounts(manager, conversation.id, recipients, new Set());
-      return { kind: 'criada', conversation, messageId, recipients, counts, stopped: closed.stopped };
+      return { kind: 'criada', conversation, messageId: messageId!, recipients, counts, stopped: closed.stopped };
     });
 
     if (outcome.kind === 'inexistente') throw requestNotFound();

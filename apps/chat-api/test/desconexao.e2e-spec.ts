@@ -1,5 +1,6 @@
 import { AgentRequestsService } from '../src/agents/agent-requests.service.js';
 import { AGENT_REQUEST_VALIDITY_MS } from '../src/config/values.js';
+import { MessagesService } from '../src/conversations/messages.service.js';
 import { PersonEntity } from '../src/database/entities/person.entity.js';
 import { as, signUp } from './support/http.js';
 import { createTestApp, type CatalogEntryInput, type ClientConnection, type TestApp } from './support/test-app.js';
@@ -336,6 +337,89 @@ describe('Desconexão no meio do pedido (e2e)', () => {
           expect(reply.body.error.code).toBe('pedido_encerrado');
           expect((await requestRow(request.pedido)).state).toBe('cancelado');
           expect(await actionsOf(request.pedido)).toEqual([{ type: 'aviso_desconexao', message_id: quoting[0]!.id }]);
+        }
+      }
+    });
+  });
+
+  describe('impasses', () => {
+    /** Uma porta que o teste abre: a transação parada nela segura as travas que já tomou. */
+    const gate = () => {
+      let open!: () => void;
+      const opened = new Promise<void>((resolve) => (open = resolve));
+      let enter!: () => void;
+      const entered = new Promise<void>((resolve) => (enter = resolve));
+      return { open, opened, enter, entered };
+    };
+    /** Espera alguma sessão do banco de testes parar numa trava: a outra transação chegou ao ponto da disputa. */
+    const someoneWaitsForLock = async () => {
+      for (let i = 0; i < 300; i++) {
+        const [row] = (await t.dataSource.query(
+          `SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+        )) as { n: number }[];
+        if (row!.n > 0) return;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      throw new Error('Nenhuma transação esperou por trava');
+    };
+
+    it('resposta e saída do catálogo juntas terminam sem impasse', async () => {
+      const requests = t.app.get(AgentRequestsService);
+      const original = requests.closeIn.bind(requests);
+      let current = gate();
+      // A resposta para depois de fechar o pedido, com a linha dele travada, antes de gravar a mensagem do bot.
+      vi.spyOn(requests, 'closeIn').mockImplementation(async (...args) => {
+        const outcome = await original(...args);
+        current.enter();
+        await current.opened;
+        return outcome;
+      });
+      const publico = await channel();
+      for (let round = 0; round < 3; round++) {
+        current = gate();
+        expect((await t.registerCatalog([entry('assistente', 'Assistente'), entry('pesquisador', 'Pesquisador')])).status).toBe(204);
+        await t.connectAgent('assistente');
+        const request = await openRequest(ana, publico);
+        const reply = Promise.resolve(t.botReply(request.pedido, { texto: 'Pronto', desfecho: 'respondido' }));
+        await current.entered;
+        const catalog = Promise.resolve(t.registerCatalog([entry('pesquisador', 'Pesquisador')]));
+        await someoneWaitsForLock();
+        current.open();
+        const [replied, registered] = await Promise.all([reply, catalog]);
+        expect(replied.status).toBe(201);
+        expect(registered.status).toBe(204);
+        expect((await requestRow(request.pedido)).state).toBe('respondido');
+        expect((await actionsOf(request.pedido)).map((a) => a.type)).toEqual(['resposta']);
+      }
+    });
+
+    it('apagar a mensagem de um dos pedidos durante a desconexão termina sem impasse', async () => {
+      const messages = t.app.get(MessagesService) as unknown as { discountCounts: (...args: unknown[]) => Promise<unknown> };
+      const original = messages.discountCounts.bind(messages);
+      let current = gate();
+      // A exclusão para com a mensagem travada, antes de descontar os contadores da conversa.
+      vi.spyOn(messages, 'discountCounts').mockImplementation(async (...args) => {
+        current.enter();
+        await current.opened;
+        return original(...args);
+      });
+      const publico = await channel();
+      for (let round = 0; round < 3; round++) {
+        current = gate();
+        await t.connectAgent('assistente');
+        const first = await openRequest(ana, publico);
+        const second = await openRequest(ana, publico);
+        const removal = Promise.resolve(as(t, ana.sid).delete(`/v1/conversas/${publico}/mensagens/${second.mensagem}`));
+        await current.entered;
+        const off = Promise.resolve(disconnect());
+        await someoneWaitsForLock();
+        current.open();
+        const [removed, disconnected] = await Promise.all([removal, off]);
+        expect(removed.status).toBe(200);
+        expect(disconnected.status).toBe(200);
+        for (const request of [first, second]) {
+          expect((await requestRow(request.pedido)).state).toBe('cancelado');
+          expect((await actionsOf(request.pedido)).map((a) => a.type)).toEqual(['aviso_desconexao']);
         }
       }
     });

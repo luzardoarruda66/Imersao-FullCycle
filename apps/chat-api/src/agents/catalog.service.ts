@@ -26,8 +26,8 @@ const usernameTaken = (fields: string[]) =>
  * O registro do catálogo (LLD, "Agentes e conexão"): uma linha de bot por agente, criada desconectada, atualizada
  * só quando nome, @ ou descrição mudam, e marcada "fora do catálogo" quando o agente some dele. A conexão não muda
  * aqui, a não ser pela saída do catálogo, que desconecta como a rota de conexão: na transação do registro, os pedidos
- * abertos dos bots que saem são encerrados e avisados. `register` devolve os bots conectados que saíram e os avisos,
- * para quem chamou publicar depois do commit.
+ * abertos dos bots que saem são encerrados e avisados. `register` devolve os bots conectados que saíram e o que a
+ * desconexão gravou, para quem chamou publicar depois do commit.
  */
 @Injectable()
 export class CatalogService {
@@ -36,7 +36,7 @@ export class CatalogService {
     private readonly disconnection: AgentDisconnectionService,
   ) {}
 
-  async register(entries: CatalogEntry[]): Promise<{ disconnected: AgentRef[]; notices: DisconnectionResult }> {
+  async register(entries: CatalogEntry[]): Promise<{ disconnected: AgentRef[]; disconnection: DisconnectionResult }> {
     try {
       return await this.dataSource.transaction(async (manager) => {
         await manager.query('SELECT pg_advisory_xact_lock($1)', [CATALOG_LOCK_KEY]);
@@ -53,7 +53,7 @@ export class CatalogService {
    * Recusa o catálogo com @ ocupado; depois cria, atualiza e tira do catálogo as linhas de bot. Devolve os conectados
    * que saíram e o que a desconexão deles gravou.
    */
-  private async syncBots(manager: EntityManager, entries: CatalogEntry[]): Promise<{ disconnected: AgentRef[]; notices: DisconnectionResult }> {
+  private async syncBots(manager: EntityManager, entries: CatalogEntry[]): Promise<{ disconnected: AgentRef[]; disconnection: DisconnectionResult }> {
     const repo = manager.getRepository(PersonEntity);
     const bots = await repo.find({ where: { type: BOT_TYPE } });
     const byAgent = new Map(bots.map((bot) => [bot.agentId!, bot]));
@@ -72,48 +72,52 @@ export class CatalogService {
 
     const now = new Date();
     const listed = new Set(entries.map((entry) => entry.id));
-    for (const entry of entries) {
-      const bot = byAgent.get(entry.id);
-      if (!bot) {
-        await repo.insert({
-          id: uuidv7(),
-          type: BOT_TYPE,
-          agentId: entry.id,
-          name: entry.nome,
-          username: entry.usuario,
-          description: entry.descricao,
-          email: null,
-          passwordHash: null,
-          connected: false,
-          outOfCatalog: false,
-        });
-        continue;
-      }
-      const changed =
-        bot.name !== entry.nome || bot.username !== entry.usuario || bot.description !== entry.descricao || bot.outOfCatalog;
-      if (changed) {
-        await repo.update(
-          { id: bot.id },
-          { name: entry.nome, username: entry.usuario, description: entry.descricao, outOfCatalog: false, updatedAt: now },
-        );
-      }
+    for (const entry of entries.filter((item) => !byAgent.has(item.id))) {
+      await repo.insert({
+        id: uuidv7(),
+        type: BOT_TYPE,
+        agentId: entry.id,
+        name: entry.nome,
+        username: entry.usuario,
+        description: entry.descricao,
+        email: null,
+        passwordHash: null,
+        connected: false,
+        outOfCatalog: false,
+      });
     }
+    const changed = entries.flatMap((entry) => {
+      const bot = byAgent.get(entry.id);
+      const differs = bot && (bot.name !== entry.nome || bot.username !== entry.usuario || bot.description !== entry.descricao || bot.outOfCatalog);
+      return differs ? [{ bot, entry }] : [];
+    });
     const dropped = bots.filter((bot) => !listed.has(bot.agentId!) && !bot.outOfCatalog);
-    if (dropped.length === 0) return { disconnected: [], notices: NOTHING_DISCONNECTED };
-    const droppedIds = dropped.map((bot) => bot.id);
-    // A trava do catálogo não segura a conexão, que a rota muda sem ela: as linhas são relidas com trava, em ordem de
-    // id como no envio, para que uma conexão feita depois da primeira leitura também saia anunciada como desconectada.
+    if (changed.length === 0 && dropped.length === 0) return { disconnected: [], disconnection: NOTHING_DISCONNECTED };
+
+    // Todas as linhas que mudam são travadas antes, numa consulta só e em ordem de id, como o envio as trava: um envio
+    // que menciona dois bots nunca espera em ciclo com o registro. `FOR NO KEY UPDATE`, e não `FOR UPDATE`, porque a
+    // resposta do bot grava a mensagem com a chave estrangeira para a linha dele (`FOR KEY SHARE`) e não pode esperar
+    // aqui enquanto segura o pedido que o registro vai cancelar. A releitura também acha a conexão feita pela rota
+    // depois da primeira leitura, para o bot que sai sair anunciado como desconectado.
     const locked = await manager.query<{ id: string; connected: boolean }[]>(
-      `SELECT id, connected FROM people WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
-      [droppedIds],
+      `SELECT id, connected FROM people WHERE id = ANY($1::uuid[]) ORDER BY id FOR NO KEY UPDATE`,
+      [[...changed.map(({ bot }) => bot.id), ...dropped.map((bot) => bot.id)]],
     );
+    for (const { bot, entry } of changed.sort((a, b) => a.bot.id.localeCompare(b.bot.id))) {
+      await repo.update(
+        { id: bot.id },
+        { name: entry.nome, username: entry.usuario, description: entry.descricao, outOfCatalog: false, updatedAt: now },
+      );
+    }
+    if (dropped.length === 0) return { disconnected: [], disconnection: NOTHING_DISCONNECTED };
+    const droppedIds = dropped.map((bot) => bot.id);
     await repo.update({ id: In(droppedIds) }, { outOfCatalog: true, connected: false, updatedAt: now });
     // Todos os que saem, e não só os conectados: pela regra o desconectado não tem pedido aberto, e a consulta é barata.
-    const notices = await this.disconnection.disconnectIn(manager, droppedIds);
+    const disconnection = await this.disconnection.disconnectIn(manager, droppedIds);
     const connectedIds = new Set(locked.filter((row) => row.connected).map((row) => row.id));
     const disconnected = dropped
       .filter((bot) => connectedIds.has(bot.id))
       .map((bot) => ({ id: bot.id, nome: bot.name, usuario: bot.username, conectado: false }));
-    return { disconnected, notices };
+    return { disconnected, disconnection };
   }
 }

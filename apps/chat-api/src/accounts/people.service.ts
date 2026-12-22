@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PasswordHasher } from '@nestjs/authentication';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { type EntityManager, Repository } from 'typeorm';
 import { v7 as uuidv7 } from 'uuid';
 import { MEMBER_TYPE, PersonEntity } from '../database/entities/person.entity.js';
 import { normalizeUsername } from './username-rule.js';
@@ -33,8 +33,9 @@ export class PeopleService {
   }
 
   /** Os ids de todos os membros, sem os bots: os destinatários do que vai ao workspace inteiro. */
-  async memberIds(): Promise<string[]> {
-    return (await this.people.find({ where: { type: MEMBER_TYPE }, select: { id: true } })).map((row) => row.id);
+  async memberIds(manager?: EntityManager): Promise<string[]> {
+    const people = manager?.getRepository(PersonEntity) ?? this.people;
+    return (await people.find({ where: { type: MEMBER_TYPE }, select: { id: true } })).map((row) => row.id);
   }
 
   async create(input: { email: string; username: string; name: string; password: string }) {

@@ -4,9 +4,8 @@ import { Repository } from 'typeorm';
 import { ConversationParticipantEntity } from '../database/entities/conversation-participant.entity.js';
 import { ConversationEntity } from '../database/entities/conversation.entity.js';
 import { PeopleService } from '../accounts/people.service.js';
+import { UUID } from '../common/uuid.js';
 import { AppError } from '../errors/app-error.js';
-
-export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const conversationNotFound = () => new AppError('conversa_inexistente', 404, 'Conversa não encontrada.');
 

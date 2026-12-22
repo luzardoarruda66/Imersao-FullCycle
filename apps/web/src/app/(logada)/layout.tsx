@@ -43,7 +43,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
         list={list.kind === "ok" ? list.data : null}
         agents={agents.kind === "ok" ? agents.data : null}
         memberId={session.member.id}
-        administrador={session.member.administrador}
+        sessionAdmin={session.member.administrador}
       />
       <main className="flex min-w-0 flex-1 flex-col bg-surface">
         {children}

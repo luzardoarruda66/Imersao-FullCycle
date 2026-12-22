@@ -58,7 +58,7 @@ describe("Sidebar", () => {
   });
 
   it("lista os canais em ordem alfabética, públicos e privados, e as conversas diretas pelo nome da outra pessoa", () => {
-    render(<Sidebar list={LIST} agents={AGENTS} memberId="p-eu" administrador={false} />);
+    render(<Sidebar list={LIST} agents={AGENTS} memberId="p-eu" sessionAdmin={false} />);
     const channels = screen.getByRole("region", { name: "Canais" });
     expect(channels.querySelectorAll("a")).toHaveLength(3);
     expect([...channels.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["anúncios", "diretoria", "geral"]);
@@ -68,7 +68,7 @@ describe("Sidebar", () => {
 
   it("cada conversa leva ao seu endereço e a aberta fica marcada", () => {
     pathname = "/conversas/c-geral";
-    render(<Sidebar list={LIST} agents={AGENTS} memberId="p-eu" administrador={false} />);
+    render(<Sidebar list={LIST} agents={AGENTS} memberId="p-eu" sessionAdmin={false} />);
     expect(screen.getByRole("link", { name: "geral" })).toHaveAttribute("href", "/conversas/c-geral");
     expect(screen.getByRole("link", { name: "geral" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "diretoria" })).not.toHaveAttribute("aria-current");
@@ -77,7 +77,7 @@ describe("Sidebar", () => {
 
   it("abre o diálogo de criar canal", async () => {
     const user = userEvent.setup();
-    render(<Sidebar list={LIST} agents={AGENTS} memberId="p-eu" administrador={false} />);
+    render(<Sidebar list={LIST} agents={AGENTS} memberId="p-eu" sessionAdmin={false} />);
     await user.click(screen.getByRole("button", { name: "Adicionar canal" }));
     expect(screen.getByRole("dialog", { name: "Criar canal" })).toBeInTheDocument();
   });
@@ -85,7 +85,7 @@ describe("Sidebar", () => {
   it("abre a busca de pessoas pela ação da seção e pelo botão do cabeçalho", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ pessoas: [] }) }));
     const user = userEvent.setup();
-    render(<Sidebar list={LIST} agents={AGENTS} memberId="p-eu" administrador={false} />);
+    render(<Sidebar list={LIST} agents={AGENTS} memberId="p-eu" sessionAdmin={false} />);
     const [header, row] = screen.getAllByRole("button", { name: "Nova conversa" });
     await user.click(row!);
     expect(screen.getByRole("dialog", { name: "Nova conversa" })).toBeInTheDocument();
@@ -97,7 +97,7 @@ describe("Sidebar", () => {
   });
 
   it("relê a lista quando o tempo real avisa de uma conversa nova", () => {
-    render(<Sidebar list={LIST} agents={AGENTS} memberId="p-eu" administrador={false} />);
+    render(<Sidebar list={LIST} agents={AGENTS} memberId="p-eu" sessionAdmin={false} />);
     act(() => handlers.conversa_visivel!({}));
     expect(refresh).toHaveBeenCalled();
   });
@@ -113,24 +113,24 @@ describe("Sidebar", () => {
     });
 
     it("mostra o selo com a contagem e o nome acessível com ela por extenso", () => {
-      render(<Sidebar list={withCounts(3)} agents={AGENTS} memberId="p-eu" administrador={false} />);
+      render(<Sidebar list={withCounts(3)} agents={AGENTS} memberId="p-eu" sessionAdmin={false} />);
       const link = screen.getByRole("link", { name: "geral, 3 não lidas" });
       expect(link).toHaveTextContent("3");
     });
 
     it("mostra 99+ acima de 99 e nenhum selo em zero", () => {
-      render(<Sidebar list={withCounts(120)} agents={AGENTS} memberId="p-eu" administrador={false} />);
+      render(<Sidebar list={withCounts(120)} agents={AGENTS} memberId="p-eu" sessionAdmin={false} />);
       expect(screen.getByRole("link", { name: "geral, 99+ não lidas" })).toHaveTextContent("99+");
       expect(screen.getByRole("link", { name: "anúncios" })).toHaveTextContent(/^anúncios$/);
     });
 
     it("mostra a contagem de menções ao lado, e só quando não é zero", () => {
-      render(<Sidebar list={withCounts(3, 2)} agents={AGENTS} memberId="p-eu" administrador={false} />);
+      render(<Sidebar list={withCounts(3, 2)} agents={AGENTS} memberId="p-eu" sessionAdmin={false} />);
       expect(screen.getByRole("link", { name: "geral, 3 não lidas, 2 menções" })).toHaveTextContent("@2");
     });
 
     it("sobe na hora com o evento de mensagem criada", () => {
-      render(<Sidebar list={LIST} agents={AGENTS} memberId="p-eu" administrador={false} />);
+      render(<Sidebar list={LIST} agents={AGENTS} memberId="p-eu" sessionAdmin={false} />);
       act(() => handlers.mensagem_criada!(created("c-anuncios", 1)));
       expect(screen.getByRole("link", { name: "anúncios, 1 não lida" })).toBeInTheDocument();
       act(() => handlers.mensagem_criada!(created("c-anuncios", 2)));
@@ -138,37 +138,37 @@ describe("Sidebar", () => {
     });
 
     it("zera com o evento de contagem atualizada, vindo de outra aba", () => {
-      render(<Sidebar list={withCounts(5)} agents={AGENTS} memberId="p-eu" administrador={false} />);
+      render(<Sidebar list={withCounts(5)} agents={AGENTS} memberId="p-eu" sessionAdmin={false} />);
       act(() => handlers.contagem_atualizada!({ tipo: "contagem_atualizada", dados: { conversa_id: "c-geral", nao_lidas: 0, mencoes: 0 } }));
       expect(screen.getByRole("link", { name: "geral" })).toBeInTheDocument();
     });
 
     it("não mostra selo novo na conversa que a aba está lendo agora", () => {
       setReadingConversation("c-geral");
-      render(<Sidebar list={LIST} agents={AGENTS} memberId="p-eu" administrador={false} />);
+      render(<Sidebar list={LIST} agents={AGENTS} memberId="p-eu" sessionAdmin={false} />);
       act(() => handlers.mensagem_criada!(created("c-geral", 1)));
       expect(screen.getByRole("link", { name: "geral" })).toBeInTheDocument();
       setReadingConversation(null);
     });
 
     it("a lista relida pelo servidor substitui as contagens da tela", () => {
-      const { rerender } = render(<Sidebar list={LIST} agents={AGENTS} memberId="p-eu" administrador={false} />);
+      const { rerender } = render(<Sidebar list={LIST} agents={AGENTS} memberId="p-eu" sessionAdmin={false} />);
       act(() => handlers.mensagem_criada!(created("c-anuncios", 4)));
-      rerender(<Sidebar list={withCounts(2)} agents={AGENTS} memberId="p-eu" administrador={false} />);
+      rerender(<Sidebar list={withCounts(2)} agents={AGENTS} memberId="p-eu" sessionAdmin={false} />);
       expect(screen.getByRole("link", { name: "geral, 2 não lidas" })).toBeInTheDocument();
     });
   });
 
   it("mostra o erro da lista com 'Tentar de novo', sem tirar a pessoa da sessão", async () => {
     const user = userEvent.setup();
-    render(<Sidebar list={null} agents={AGENTS} memberId="p-eu" administrador={false} />);
+    render(<Sidebar list={null} agents={AGENTS} memberId="p-eu" sessionAdmin={false} />);
     expect(screen.getByRole("alert")).toHaveTextContent("Não foi possível carregar suas conversas.");
     await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
     expect(refresh).toHaveBeenCalled();
   });
 
   it("desenha a seção Agentes depois das conversas diretas, mesmo sem a lista de conversas", () => {
-    render(<Sidebar list={null} agents={AGENTS} memberId="p-eu" administrador={false} />);
+    render(<Sidebar list={null} agents={AGENTS} memberId="p-eu" sessionAdmin={false} />);
     const agents = screen.getByRole("region", { name: "Agentes" });
     expect(agents).toHaveTextContent("Assistente");
     expect(screen.getByRole("button", { name: "Ver agentes" })).toBeInTheDocument();

@@ -1,4 +1,5 @@
-import type { Presence } from "chat-events";
+import type { eventDataSchemas, Presence } from "chat-events";
+import type { z } from "zod";
 
 /** Um agente do catálogo, como `GET /v1/agentes` o devolve; o `id` é o da linha do bot (o mesmo do `autor` e das menções). */
 export interface Agent {
@@ -30,12 +31,7 @@ export type SidebarAgentsAction = "connect" | "add" | "manage" | "view";
 export const AGENTS_KEY = "agentes";
 
 /** Os dados de `agente_atualizado`. */
-export interface AgentUpdate {
-  id: string;
-  nome: string;
-  usuario: string;
-  conectado: boolean;
-}
+export type AgentUpdate = z.infer<typeof eventDataSchemas.agente_atualizado>;
 
 /** O papel na tela vem da lista, e não da sessão: muda junto quando ela é relida. */
 export function isAdmin(list: AgentList, memberId: string): boolean {

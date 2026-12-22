@@ -13,13 +13,13 @@ describe("GET /api/agentes", () => {
     clear.mockReset();
   });
 
-  it("repassa a lista só com os campos da tela", async () => {
+  it("repassa a lista que a camada de agentes devolve", async () => {
     agents.mockResolvedValue({
       kind: "ok",
       status: 200,
       data: {
-        agentes: [{ id: "b1", nome: "Assistente", usuario: "assistente", descricao: "Ajuda.", conectado: true, catalogo_id: "assistente" } as never],
-        administradores: [{ id: "p1", nome: "Luiz", usuario: "luiz", cargo: null, presenca: "ausente", email: "luiz@empresa.com" } as never],
+        agentes: [{ id: "b1", nome: "Assistente", usuario: "assistente", descricao: "Ajuda.", conectado: true }],
+        administradores: [{ id: "p1", nome: "Luiz", usuario: "luiz", cargo: null, presenca: "ausente" }],
       },
     });
     const res = await GET();

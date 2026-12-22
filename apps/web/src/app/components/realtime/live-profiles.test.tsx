@@ -48,7 +48,7 @@ describe("perfil_atualizado na tela", () => {
     const direct = { id: "c1", tipo: "direta" as const, nome: "Ana", pessoa_id: "p1", emoji: null, presenca: "online" as const, nao_lidas: 0, mencoes: 0 };
     render(
       <>
-        <Sidebar list={{ canais_publicos: [], canais_privados: [], diretas: [direct] }} agents={null} memberId="p9" administrador={false} />
+        <Sidebar list={{ canais_publicos: [], canais_privados: [], diretas: [direct] }} agents={null} memberId="p9" sessionAdmin={false} />
         <PersonProfile person={{ ...BEFORE, presenca: "online" }} isSelf />
         <UserMenu profile={{ ...BEFORE, presenca: "online" }} />
       </>,

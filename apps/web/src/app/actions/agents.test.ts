@@ -13,8 +13,8 @@ const AGENT = { id: "b1", nome: "Assistente", usuario: "assistente", descricao: 
 describe("conecta, desconecta e traduz os erros", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("conecta e devolve o agente só com os campos da tela", async () => {
-    api.mockResolvedValue({ kind: "ok", status: 200, data: { ...AGENT, catalogo_id: "assistente" } as never });
+  it("conecta e devolve o agente", async () => {
+    api.mockResolvedValue({ kind: "ok", status: 200, data: AGENT });
     expect(await setAgentConnectionAction("b1", true)).toEqual({ status: "ok", agente: AGENT });
     expect(api).toHaveBeenCalledWith("b1", true);
   });
@@ -37,12 +37,21 @@ describe("conecta, desconecta e traduz os erros", () => {
   it.each([
     [true, "somente_administrador", "Só administradores conectam agentes"],
     [false, "somente_administrador", "Só administradores desconectam agentes"],
-    [true, "agente_inexistente", "Este agente não está mais no catálogo."],
+    [true, "agente_inexistente", "Este agente não está mais no catálogo"],
     [true, "dados_invalidos", "Não foi possível conectar o agente"],
     [false, "dados_invalidos", "Não foi possível desconectar o agente"],
   ])("conectado=%s com %s responde a mensagem do frame", async (conectado, code, message) => {
     api.mockResolvedValue({ kind: "error", status: 403, code, message: "x" });
     expect(await setAgentConnectionAction("b1", conectado)).toEqual({ status: "error", code, message });
+  });
+
+  it("um código que a tela não trata vira a falha genérica", async () => {
+    api.mockResolvedValue({ kind: "error", status: 409, code: "outro", message: "x" });
+    expect(await setAgentConnectionAction("b1", true)).toEqual({
+      status: "error",
+      code: "falhou",
+      message: "Não foi possível conectar o agente",
+    });
   });
 
   it("com a API fora do ar, responde a falha de conectar", async () => {

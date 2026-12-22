@@ -1,8 +1,12 @@
 import "server-only";
 import { cache } from "react";
-import type { Agent, AgentList } from "@/lib/agents";
+import type { Agent, AgentAdmin, AgentList } from "@/lib/agents";
 import type { ApiResult } from "@/lib/chat-api-response";
 import { callChatApi } from "./chat-api";
+
+/** Só os campos que a tela usa (a API pode trazer mais). */
+const toAgent = ({ id, nome, usuario, descricao, conectado }: Agent): Agent => ({ id, nome, usuario, descricao, conectado });
+const toAdmin = ({ id, nome, usuario, cargo, presenca }: AgentAdmin): AgentAdmin => ({ id, nome, usuario, cargo, presenca });
 
 /** Os agentes do catálogo e os administradores, só com os campos da tela; a mesma chamada serve à casca na mesma requisição. */
 export const getAgents = cache(async (): Promise<ApiResult<AgentList>> => {
@@ -11,13 +15,14 @@ export const getAgents = cache(async (): Promise<ApiResult<AgentList>> => {
   return {
     ...result,
     data: {
-      agentes: result.data.agentes.map(({ id, nome, usuario, descricao, conectado }) => ({ id, nome, usuario, descricao, conectado })),
-      administradores: result.data.administradores.map(({ id, nome, usuario, cargo, presenca }) => ({ id, nome, usuario, cargo, presenca })),
+      agentes: result.data.agentes.map(toAgent),
+      administradores: result.data.administradores.map(toAdmin),
     },
   };
 });
 
 /** Conecta ou desconecta um agente (só administrador; a API confere o papel a cada pedido). Devolve o agente no estado novo. */
 export async function setAgentConnection(id: string, conectado: boolean): Promise<ApiResult<Agent>> {
-  return callChatApi<Agent>(`/v1/agentes/${encodeURIComponent(id)}/conexao`, { method: "PUT", body: { conectado } });
+  const result = await callChatApi<Agent>(`/v1/agentes/${encodeURIComponent(id)}/conexao`, { method: "PUT", body: { conectado } });
+  return result.kind === "ok" ? { ...result, data: toAgent(result.data) } : result;
 }

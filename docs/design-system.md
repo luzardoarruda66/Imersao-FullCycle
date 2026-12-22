@@ -589,7 +589,7 @@ import { Hash, Lock, SendHorizontal, LoaderCircle } from "lucide-react";
 
 - **Cor:** vem do contexto (`currentColor`). Nunca passe `color` com hex; mude o `text-*` do pai.
 - **Traço:** 2 em 24, proporcional ao tamanho. Não use `absoluteStrokeWidth`: o traço de 1,33 em 16 px e 1,5 em 18 px do Figma é o resultado padrão do Lucide.
-- **Tamanhos usados:** 16 (inline e botões), 18 (IconButton) e 24.
+- **Tamanhos usados:** 12 (no quadrado de 16 ou 20 px do SidebarAction e no AgentAvatar `xs`), 16 (inline e botões), 18 (IconButton), 20 (AgentAvatar `md`) e 24 (AgentAvatar `lg`).
 - **Acessibilidade:** ícone decorativo leva `aria-hidden`; ícone sozinho num botão exige rótulo (`aria-label`, ou o `label` do IconButton).
 - **Ícone novo:** use um do Lucide. Crie antes o componente `icon/<nome>` na seção Ícones do Figma, para os dois lados continuarem com o mesmo conjunto.
 - **Não use SVG solto** nem outra biblioteca de ícones.

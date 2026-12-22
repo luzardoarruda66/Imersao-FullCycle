@@ -97,18 +97,18 @@ function useConversationList(initial: ConversationList | null) {
 
 /**
  * Lateral da casca (component `Sidebar`): canais públicos e privados, conversas diretas, os agentes e as ações de
- * criar e de buscar pessoas. `administrador` é o papel da sessão, usado só quando a lista de agentes não veio.
+ * criar e de buscar pessoas. `sessionAdmin` é o papel da sessão, usado só quando a lista de agentes não veio.
  */
 export function Sidebar({
   list: serverList,
   agents,
   memberId,
-  administrador,
+  sessionAdmin,
 }: {
   list: ConversationList | null;
   agents: AgentList | null;
   memberId: string;
-  administrador: boolean;
+  sessionAdmin: boolean;
 }) {
   const list = useConversationList(serverList);
   const pathname = usePathname();
@@ -172,7 +172,7 @@ export function Sidebar({
             </Section>
           </>
         )}
-        <SidebarAgents initial={agents} memberId={memberId} sessionAdmin={administrador} />
+        <SidebarAgents initial={agents} memberId={memberId} sessionAdmin={sessionAdmin} />
       </nav>
       <ConnectionIndicator />
       <CreateChannelDialog open={createOpen} onOpenChange={setCreateOpen} />

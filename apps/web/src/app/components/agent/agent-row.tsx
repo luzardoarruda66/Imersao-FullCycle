@@ -8,14 +8,15 @@ import { AgentAvatar } from "./agent-avatar";
  */
 export function AgentRow({
   agent,
-  admin,
+  canManage,
   connecting = false,
   busy = false,
   onConnect,
   onDisconnect,
 }: {
   agent: Agent;
-  admin: boolean;
+  /** Quem administra vê Conectar e Desconectar; os outros, o estado. */
+  canManage: boolean;
   connecting?: boolean;
   /** Outro pedido está em curso: os botões ficam travados. */
   busy?: boolean;
@@ -32,7 +33,7 @@ export function AgentRow({
         </p>
         <p className="text-small text-fg-muted">{agent.descricao}</p>
       </div>
-      {admin ? (
+      {canManage ? (
         agent.conectado ? (
           <Button size="sm" variant="secondary" disabled={busy} onClick={onDisconnect} aria-label={`Desconectar ${agent.nome}`}>
             Desconectar

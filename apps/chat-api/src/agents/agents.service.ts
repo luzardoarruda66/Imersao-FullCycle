@@ -3,7 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import type { Presence } from 'chat-events';
 import { DataSource } from 'typeorm';
 import type { Member } from '../auth/member.js';
-import { UUID } from '../conversations/conversation-access.service.js';
+import { UUID } from '../common/uuid.js';
 import { BOT_TYPE, MEMBER_TYPE } from '../database/entities/person.entity.js';
 import { AppError } from '../errors/app-error.js';
 import { PresenceService } from '../presence/presence.service.js';
@@ -97,7 +97,7 @@ export class AgentsService {
     );
     if (changed.length > 0) {
       const agent = toAgent(changed[0]!);
-      await this.announcer.announce([{ id: agent.id, nome: agent.nome, usuario: agent.usuario, conectado: agent.conectado }]);
+      await this.announcer.announce([agent]);
       return agent;
     }
     const [current] = await this.dataSource.query<AgentRow[]>(

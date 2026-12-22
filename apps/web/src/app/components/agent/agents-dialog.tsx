@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
@@ -16,7 +15,7 @@ import { Skeleton } from "@/app/components/ui/skeleton";
 import { AGENTS_KEY, applyAgentUpdate, isAdmin, type Agent, type AgentAdmin, type AgentList } from "@/lib/agents";
 import { profilePath } from "@/lib/people";
 import { AgentRow } from "./agent-row";
-import { fetchAgents, SessionEndedError } from "./agent-list";
+import { fetchAgents, useOnSessionEnded } from "./agent-list";
 
 const ADMIN_DESCRIPTION = "Conecte um agente ao workspace e mencione-o com @ em qualquer conversa.";
 const MEMBER_DESCRIPTION = "Mencione um agente conectado com @ em qualquer conversa. Só administradores conectam ou desconectam agentes.";
@@ -67,21 +66,19 @@ function Admins({ admins }: { admins: AgentAdmin[] }) {
 
 /** O conteúdo do diálogo: montado só com ele aberto, relê a lista pelo BFF a cada abertura. */
 function AgentsDialogContent({ memberId, sessionAdmin }: { memberId: string; sessionAdmin: boolean }) {
-  const router = useRouter();
+  const onError = useOnSessionEnded();
   const { data, error, mutate } = useSWR<AgentList | null>(AGENTS_KEY, fetchAgents, {
     revalidateOnMount: true,
     revalidateOnFocus: false,
     shouldRetryOnError: false,
-    onError: (failure) => {
-      if (failure instanceof SessionEndedError) router.refresh();
-    },
+    onError,
   });
   const [connecting, setConnecting] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Agent | null>(null);
   const [disconnecting, setDisconnecting] = useState(false);
 
   const list = data ?? null;
-  const admin = list ? isAdmin(list, memberId) : sessionAdmin;
+  const canManage = list ? isAdmin(list, memberId) : sessionAdmin;
 
   /** Pede a mudança; no sucesso, grava o agente que voltou, sem esperar o evento. Sem papel ou sem o agente, relê a lista. */
   const change = async (agent: Agent, conectado: boolean) => {
@@ -143,7 +140,7 @@ function AgentsDialogContent({ memberId, sessionAdmin }: { memberId: string; ses
       <>
         {!anyConnected && (
           <Notice>
-            {admin
+            {canManage
               ? "Nenhum agente conectado ainda. Conecte um para todo mundo poder mencioná-lo nas conversas."
               : "Nenhum agente conectado ainda. Peça a quem administra o workspace para conectar."}
           </Notice>
@@ -153,7 +150,7 @@ function AgentsDialogContent({ memberId, sessionAdmin }: { memberId: string; ses
             <AgentRow
               key={agent.id}
               agent={agent}
-              admin={admin}
+              canManage={canManage}
               connecting={connecting === agent.id}
               busy={connecting !== null && connecting !== agent.id}
               onConnect={() => void connect(agent)}
@@ -161,13 +158,13 @@ function AgentsDialogContent({ memberId, sessionAdmin }: { memberId: string; ses
             />
           ))}
         </ul>
-        {!admin && <Admins admins={list.administradores} />}
+        {!canManage && <Admins admins={list.administradores} />}
       </>
     );
   }
 
   return (
-    <DialogContent title="Agentes" description={admin ? ADMIN_DESCRIPTION : MEMBER_DESCRIPTION}>
+    <DialogContent title="Agentes" description={canManage ? ADMIN_DESCRIPTION : MEMBER_DESCRIPTION}>
       <div className="flex flex-col gap-2 px-6 pt-3 pb-5">{body}</div>
       <ConfirmDialog
         open={confirming !== null}

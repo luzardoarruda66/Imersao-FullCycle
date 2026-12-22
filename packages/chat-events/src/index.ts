@@ -142,13 +142,24 @@ export const eventDataSchemas = {
    * membros e entra na reposição. `id` é o da linha do bot.
    */
   agente_atualizado: z.object({ id: z.string().min(1), nome: z.string(), usuario: z.string().min(1), conectado: z.boolean() }),
+  /**
+   * Um agente começou (`respondendo: true`, na abertura do pedido) ou parou (`false`, em todo fechamento) de responder
+   * um pedido. Vai para os participantes da conversa, quem pediu inclusive, sem o limite do "digitando". Só ao vivo: a
+   * leitura da conversa traz os pedidos abertos. `agente.id` é o da linha do bot.
+   */
+  agente_respondendo: z.object({
+    conversa_id: z.string().min(1),
+    pedido_id: z.string().min(1),
+    agente: z.object({ id: z.string().min(1), nome: z.string(), usuario: z.string().min(1) }),
+    respondendo: z.boolean(),
+  }),
 } as const;
 
 export type EventType = keyof typeof eventDataSchemas;
 
 /** Eventos que só saem ao vivo: não são guardados para a reposição depois de uma queda. */
 export function isLiveOnly(type: EventType): boolean {
-  return type === 'digitando' || type === 'presenca_alterada';
+  return type === 'digitando' || type === 'presenca_alterada' || type === 'agente_respondendo';
 }
 
 const envelopeBase = { id: z.string().min(1), momento: z.string().min(1) };
@@ -169,6 +180,7 @@ export const chatEventSchema = z.discriminatedUnion('tipo', [
   z.object({ ...envelopeBase, tipo: z.literal('notificacao_removida'), dados: eventDataSchemas.notificacao_removida }),
   z.object({ ...envelopeBase, tipo: z.literal('notificacoes_lidas'), dados: eventDataSchemas.notificacoes_lidas }),
   z.object({ ...envelopeBase, tipo: z.literal('agente_atualizado'), dados: eventDataSchemas.agente_atualizado }),
+  z.object({ ...envelopeBase, tipo: z.literal('agente_respondendo'), dados: eventDataSchemas.agente_respondendo }),
 ]);
 export type ChatEvent = z.infer<typeof chatEventSchema>;
 
@@ -188,6 +200,7 @@ export const chatEventDraftSchema = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('notificacao_removida'), dados: eventDataSchemas.notificacao_removida }),
   z.object({ tipo: z.literal('notificacoes_lidas'), dados: eventDataSchemas.notificacoes_lidas }),
   z.object({ tipo: z.literal('agente_atualizado'), dados: eventDataSchemas.agente_atualizado }),
+  z.object({ tipo: z.literal('agente_respondendo'), dados: eventDataSchemas.agente_respondendo }),
 ]);
 export type ChatEventDraft = z.infer<typeof chatEventDraftSchema>;
 

@@ -749,7 +749,135 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "A conversa; o canal privado traz os participantes, e toda conversa os agentes que respondem nela",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "tipo",
+                    "nome",
+                    "agentes_respondendo"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "tipo": {
+                      "type": "string",
+                      "enum": [
+                        "canal_publico",
+                        "canal_privado",
+                        "direta"
+                      ]
+                    },
+                    "nome": {
+                      "type": "string",
+                      "description": "O nome do canal; na conversa direta, o nome da outra pessoa"
+                    },
+                    "pessoa_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Só na conversa direta: a outra pessoa"
+                    },
+                    "emoji": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Só na conversa direta: o emoji de status da outra pessoa"
+                    },
+                    "presenca": {
+                      "type": "string",
+                      "enum": [
+                        "online",
+                        "ausente"
+                      ],
+                      "description": "Só na conversa direta: a presença da outra pessoa"
+                    },
+                    "participantes": {
+                      "type": "array",
+                      "description": "Só no canal privado",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "nome"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "nome": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "agentes_respondendo": {
+                      "type": "array",
+                      "description": "Os pedidos abertos e dentro da validade, do mais antigo ao mais novo; vazia quando nenhum agente responde. Os vencidos são gravados `expirado` antes da leitura",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "pedido_id",
+                          "agente"
+                        ],
+                        "properties": {
+                          "pedido_id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "O identificador de pedido"
+                          },
+                          "agente": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "nome",
+                              "usuario"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "description": "O id da linha do bot"
+                              },
+                              "nome": {
+                                "type": "string"
+                              },
+                              "usuario": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sessao_invalida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "conversa_inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
           }
         },
         "summary": "Uma conversa; o canal privado traz os participantes",

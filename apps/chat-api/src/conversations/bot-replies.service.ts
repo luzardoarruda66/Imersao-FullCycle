@@ -3,6 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import type { ChatMessage, ReadCounts } from 'chat-events';
 import { DataSource } from 'typeorm';
 import { v7 as uuidv7 } from 'uuid';
+import { AgentActivityPublisher, type StoppedRequest } from '../agents/agent-activity.publisher.js';
 import { AgentRequestsService, requestClosed, requestNotFound } from '../agents/agent-requests.service.js';
 import { UUID } from '../common/uuid.js';
 import { BotActionEntity } from '../database/entities/bot-action.entity.js';
@@ -23,9 +24,16 @@ interface RequestRow {
 
 type Outcome =
   | { kind: 'inexistente' }
-  | { kind: 'encerrado' }
+  | { kind: 'encerrado'; stopped: StoppedRequest | null }
   | { kind: 'repetida'; conversationId: string; messageId: string }
-  | { kind: 'criada'; conversation: Pick<ConversationEntity, 'id' | 'type'>; messageId: string; recipients: string[]; counts: Map<string, ReadCounts> };
+  | {
+      kind: 'criada';
+      conversation: Pick<ConversationEntity, 'id' | 'type'>;
+      messageId: string;
+      recipients: string[];
+      counts: Map<string, ReadCounts>;
+      stopped: StoppedRequest;
+    };
 
 /**
  * A resposta do bot ao pedido (LLD, "Pedido ao agente", "Resposta"): a mensagem do bot citando a mensagem do pedido,
@@ -40,6 +48,7 @@ export class BotRepliesService {
     private readonly access: ConversationAccessService,
     private readonly events: ConversationEvents,
     private readonly messages: MessagesService,
+    private readonly activity: AgentActivityPublisher,
   ) {}
 
   /**
@@ -66,7 +75,8 @@ export class BotRepliesService {
       );
       if (action) return { kind: 'repetida', conversationId: request.conversation_id, messageId: action.message_id };
       const closed = await this.agentRequests.closeIn(manager, id, dto.desfecho);
-      if (closed !== 'fechado') return { kind: closed };
+      if (closed.result === 'inexistente') return { kind: 'inexistente' };
+      if (closed.result === 'encerrado' || !closed.stopped) return { kind: 'encerrado', stopped: closed.stopped };
 
       const conversation = { id: request.conversation_id, type: request.conversation_type };
       const messageId = uuidv7();
@@ -85,17 +95,22 @@ export class BotRepliesService {
       // Os participantes já deixam o bot de fora; a ordem fixa evita impasse com um envio que some nas mesmas linhas.
       const recipients = (await this.access.participantIds(conversation)).sort();
       const counts = await addMessageCounts(manager, conversation.id, recipients, new Set());
-      return { kind: 'criada', conversation, messageId, recipients, counts };
+      return { kind: 'criada', conversation, messageId, recipients, counts, stopped: closed.stopped };
     });
 
     if (outcome.kind === 'inexistente') throw requestNotFound();
-    if (outcome.kind === 'encerrado') throw requestClosed();
+    if (outcome.kind === 'encerrado') {
+      if (outcome.stopped) await this.activity.stopped([outcome.stopped]);
+      throw requestClosed();
+    }
     if (outcome.kind === 'repetida') {
       return { message: await this.messages.messageById(outcome.conversationId, outcome.messageId), created: false };
     }
     const message = await this.messages.messageById(outcome.conversation.id, outcome.messageId);
     // A publicação nunca derruba a resposta: o dado já está gravado.
     await this.events.messageCreated(outcome.conversation, message, outcome.recipients, (personId) => outcome.counts.get(personId) ?? { nao_lidas: 0, mencoes: 0 });
+    // Depois da mensagem: a tela já tem a resposta quando o indicador some.
+    await this.activity.stopped([outcome.stopped]);
     return { message, created: true };
   }
 }

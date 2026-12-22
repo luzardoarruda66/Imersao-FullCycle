@@ -215,6 +215,46 @@ export function buildOpenApiDocument(app: INestApplication) {
     nome: { type: 'string' },
     usuario: { type: 'string' },
   };
+  set('/v1/conversas/{id}', 'get', {
+    200: {
+      description: 'A conversa; o canal privado traz os participantes, e toda conversa os agentes que respondem nela',
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            required: ['id', 'tipo', 'nome', 'agentes_respondendo'],
+            properties: {
+              id: { type: 'string', format: 'uuid' },
+              tipo: { type: 'string', enum: ['canal_publico', 'canal_privado', 'direta'] },
+              nome: { type: 'string', description: 'O nome do canal; na conversa direta, o nome da outra pessoa' },
+              pessoa_id: { type: 'string', format: 'uuid', description: 'Só na conversa direta: a outra pessoa' },
+              emoji: { type: 'string', nullable: true, description: 'Só na conversa direta: o emoji de status da outra pessoa' },
+              presenca: { type: 'string', enum: ['online', 'ausente'], description: 'Só na conversa direta: a presença da outra pessoa' },
+              participantes: {
+                type: 'array',
+                description: 'Só no canal privado',
+                items: { type: 'object', required: ['id', 'nome'], properties: { id: { type: 'string', format: 'uuid' }, nome: { type: 'string' } } },
+              },
+              agentes_respondendo: {
+                type: 'array',
+                description: 'Os pedidos abertos e dentro da validade, do mais antigo ao mais novo; vazia quando nenhum agente responde. Os vencidos são gravados `expirado` antes da leitura',
+                items: {
+                  type: 'object',
+                  required: ['pedido_id', 'agente'],
+                  properties: {
+                    pedido_id: { type: 'string', format: 'uuid', description: 'O identificador de pedido' },
+                    agente: { type: 'object', required: ['id', 'nome', 'usuario'], properties: agentRef },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    401: error('sessao_invalida'),
+    404: error('conversa_inexistente'),
+  });
   set('/v1/conversas/{id}/mensagens', 'post', {
     201: {
       description: 'A mensagem gravada (com `mencoes[].bot` no bot), com os pedidos abertos e os agentes desconectados mencionados, na ordem do texto; no reenvio com um `envio_id` já usado, as duas listas vêm vazias',

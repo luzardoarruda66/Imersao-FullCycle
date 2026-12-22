@@ -15,6 +15,7 @@ import { ConversationAccessService } from './conversation-access.service.js';
 import { ConversationEvents } from './conversation-events.service.js';
 import { excerptOf } from './excerpt.js';
 import { addMessageCounts } from './read-counts.js';
+import { AgentActivityPublisher } from '../agents/agent-activity.publisher.js';
 import { AgentRequestsService, type BotRef, type OpenedRequest } from '../agents/agent-requests.service.js';
 import { MentionsService, type DisconnectedAgentRef, type MentionRef } from './mentions.service.js';
 
@@ -47,6 +48,7 @@ export class MessagesService {
     private readonly notifications: NotificationsService,
     private readonly agentRequests: AgentRequestsService,
     private readonly clock: Clock,
+    private readonly activity: AgentActivityPublisher,
   ) {}
 
   /**
@@ -156,7 +158,10 @@ export class MessagesService {
     const { message, counts, notificationIds, pedidos, disconnected } = stored;
 
     // A publicação nunca derruba o envio: o dado já está gravado.
-    await this.events.messageCreated(conversation, message, [...new Set([...everyone, authorId])], (personId) => counts.get(personId) ?? { nao_lidas: 0, mencoes: 0 });
+    const recipients = [...new Set([...everyone, authorId])];
+    await this.events.messageCreated(conversation, message, recipients, (personId) => counts.get(personId) ?? { nao_lidas: 0, mencoes: 0 });
+    // Aos mesmos destinatários da mensagem, quem pediu inclusive, sem o limite do "digitando".
+    if (pedidos.length > 0) await this.activity.started(conversation.id, pedidos, recipients);
     await this.notifications.publishItems('notificacao_criada', notificationIds);
     return { ...message, pedidos, agentes_desconectados: disconnected };
   }

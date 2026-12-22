@@ -12,13 +12,13 @@ import { PresenceModule } from '../presence/presence.module.js';
 import { RealtimeModule } from '../realtime/realtime.module.js';
 import { BotRepliesController } from './bot-replies.controller.js';
 import { BotRepliesService } from './bot-replies.service.js';
-import { ConversationAccessService } from './conversation-access.service.js';
 import { ConversationEvents } from './conversation-events.service.js';
 import { ConversationsController } from './conversations.controller.js';
 import { ConversationsService } from './conversations.service.js';
 import { MembersController } from './members.controller.js';
 import { MentionsService } from './mentions.service.js';
 import { MessagesService } from './messages.service.js';
+import { ParticipationModule } from './participation.module.js';
 import { TypingService } from './typing.service.js';
 
 @Module({
@@ -29,9 +29,10 @@ import { TypingService } from './typing.service.js';
     PresenceModule,
     NotificationsModule,
     AgentsModule,
+    ParticipationModule,
   ],
   controllers: [ConversationsController, MembersController, BotRepliesController],
-  providers: [BotRepliesService, ConversationAccessService, ConversationEvents, ConversationsService, MentionsService, MessagesService, TypingService],
-  exports: [ConversationAccessService],
+  providers: [BotRepliesService, ConversationEvents, ConversationsService, MentionsService, MessagesService, TypingService],
+  exports: [ParticipationModule],
 })
 export class ConversationsModule {}

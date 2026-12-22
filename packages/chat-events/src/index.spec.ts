@@ -166,6 +166,17 @@ describe('chat-events', () => {
     expect(isLiveOnly('agente_atualizado')).toBe(false);
   });
 
+  it('valida agente_respondendo e o trata como só ao vivo', () => {
+    const dados = { conversa_id: 'c1', pedido_id: 'r1', agente: { id: 'b1', nome: 'Assistente', usuario: 'assistente' }, respondendo: true };
+    expect(chatEventDraftSchema.safeParse({ tipo: 'agente_respondendo', dados }).success).toBe(true);
+    expect(chatEventSchema.safeParse({ id: 'e-1-0', momento: '2026-12-22T00:00:00.000Z', tipo: 'agente_respondendo', dados: { ...dados, respondendo: false } }).success).toBe(true);
+    expect(chatEventDraftSchema.safeParse({ tipo: 'agente_respondendo', dados: { ...dados, respondendo: 'sim' } }).success).toBe(false);
+    const { pedido_id: _pedido, ...withoutRequest } = dados;
+    expect(chatEventDraftSchema.safeParse({ tipo: 'agente_respondendo', dados: withoutRequest }).success).toBe(false);
+    expect(chatEventDraftSchema.safeParse({ tipo: 'agente_respondendo', dados: { ...dados, agente: { id: 'b1', usuario: 'assistente' } } }).success).toBe(false);
+    expect(isLiveOnly('agente_respondendo')).toBe(true);
+  });
+
   it('valida as contagens', () => {
     expect(readCountsSchema.parse({ nao_lidas: 2, mencoes: 0 })).toEqual({ nao_lidas: 2, mencoes: 0 });
     expect(readCountsSchema.safeParse({ nao_lidas: 2.5, mencoes: 0 }).success).toBe(false);

@@ -101,7 +101,7 @@ describe('Conversas (e2e HTTP)', () => {
       const id = await idOf(ana, 'aberto');
       const res = await as(t, caio.sid).get(`/v1/conversas/${id}`);
       expect(res.status).toBe(200);
-      expect(res.body).toEqual({ id, tipo: 'canal_publico', nome: 'aberto' });
+      expect(res.body).toEqual({ id, tipo: 'canal_publico', nome: 'aberto', agentes_respondendo: [] });
     });
 
     it('responde ao canal privado alheio e à direta alheia igual a um id que nunca existiu', async () => {
@@ -126,9 +126,10 @@ describe('Conversas (e2e HTTP)', () => {
         tipo: 'canal_privado',
         nome: 'fechado',
         participantes: [{ id: ana.id, nome: 'Ana' }],
+        agentes_respondendo: [],
       });
       const direta = (await as(t, ana.sid).post('/v1/conversas/diretas', { membro_id: bia.id })).body.id;
-      expect((await as(t, bia.sid).get(`/v1/conversas/${direta}`)).body).toEqual({ id: direta, tipo: 'direta', nome: 'Ana', pessoa_id: ana.id, emoji: null, presenca: 'ausente' });
+      expect((await as(t, bia.sid).get(`/v1/conversas/${direta}`)).body).toEqual({ id: direta, tipo: 'direta', nome: 'Ana', pessoa_id: ana.id, emoji: null, presenca: 'ausente', agentes_respondendo: [] });
     });
   });
 

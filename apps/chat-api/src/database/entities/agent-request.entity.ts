@@ -1,4 +1,4 @@
-import { Check, Column, Entity, ForeignKey, PrimaryColumn, Unique } from 'typeorm';
+import { Check, Column, Entity, ForeignKey, Index, PrimaryColumn, Unique } from 'typeorm';
 import { ConversationEntity } from './conversation.entity.js';
 import { MessageEntity } from './message.entity.js';
 import { PersonEntity } from './person.entity.js';
@@ -23,6 +23,8 @@ const quoted = (values: readonly string[]) => values.map((value) => `'${value}'`
   `("state" = 'recusado') = ("refusal_reason" IS NOT NULL) AND ("refusal_reason" IS NULL OR "refusal_reason" IN (${quoted(REFUSAL_REASONS)}))`,
 )
 @Check('agent_requests_closed_check', `("state" = 'aberto') = ("closed_at" IS NULL)`)
+/** Os abertos de uma conversa, do mais antigo ao mais novo: a leitura de `agentes_respondendo` e a expiração dela. */
+@Index('IDX_agent_requests_conversation_open', ['conversationId', 'createdAt'], { where: `"state" = 'aberto'` })
 export class AgentRequestEntity {
   /** O identificador de pedido (ADR 0011), UUID v7 gerado na aplicação. */
   @PrimaryColumn({ type: 'uuid', primaryKeyConstraintName: 'agent_requests_pk' })

@@ -7,6 +7,8 @@ import { ConversationParticipantEntity } from '../database/entities/conversation
 import { ConversationEntity, type ConversationType } from '../database/entities/conversation.entity.js';
 import { MEMBER_TYPE, PersonEntity } from '../database/entities/person.entity.js';
 import { isUniqueViolation } from '../database/errors.js';
+import type { RespondingAgent } from '../agents/agent-activity.publisher.js';
+import { AgentRequestsService } from '../agents/agent-requests.service.js';
 import { PresenceService } from '../presence/presence.service.js';
 import { AppError } from '../errors/app-error.js';
 import { ConversationAccessService } from './conversation-access.service.js';
@@ -33,7 +35,8 @@ export interface Participant {
   nome: string;
 }
 
-export type ConversationDetail = ConversationSummary & { participantes?: Participant[] };
+/** A conversa aberta: o canal privado traz os participantes; toda conversa traz os agentes que respondem nela. */
+export type ConversationDetail = ConversationSummary & { participantes?: Participant[]; agentes_respondendo: RespondingAgent[] };
 
 export interface ConversationList {
   canais_publicos: ConversationListItem[];
@@ -52,6 +55,7 @@ export class ConversationsService {
     private readonly access: ConversationAccessService,
     private readonly events: ConversationEvents,
     private readonly presence: PresenceService,
+    private readonly agentRequests: AgentRequestsService,
   ) {}
 
   /** As conversas que a pessoa vê, separadas por tipo e em ordem alfabética sem diferenciar maiúsculas. */
@@ -102,12 +106,15 @@ export class ConversationsService {
     };
   }
 
-  /** A conversa, pelo serviço de participação; o canal privado traz os participantes. */
+  /**
+   * A conversa, pelo serviço de participação; o canal privado traz os participantes. `agentes_respondendo` traz os
+   * pedidos abertos e válidos, do mais antigo ao mais novo, depois de gravar a expiração dos vencidos.
+   */
   async get(conversationId: string, personId: string): Promise<ConversationDetail> {
     const conversation = await this.access.requireAccess(conversationId, personId);
     const summary = await this.summarize(conversation, personId);
-    if (conversation.type !== 'canal_privado') return summary;
-    return { ...summary, participantes: await this.participantsOf(conversation.id) };
+    const participants = conversation.type === 'canal_privado' ? { participantes: await this.participantsOf(conversation.id) } : {};
+    return { ...summary, ...participants, agentes_respondendo: await this.agentRequests.respondingIn(conversation.id) };
   }
 
   async createChannel(personId: string, dto: CreateChannelDto): Promise<ConversationSummary> {

@@ -8,12 +8,13 @@ import { UUID } from '../common/uuid.js';
 import { EDIT_WINDOW_MS, MESSAGES_PER_PAGE } from '../config/values.js';
 import { MentionEntity } from '../database/entities/mention.entity.js';
 import { MessageEntity } from '../database/entities/message.entity.js';
-import { MEMBER_TYPE } from '../database/entities/person.entity.js';
+import { BOT_TYPE, MEMBER_TYPE } from '../database/entities/person.entity.js';
 import { AppError } from '../errors/app-error.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { ConversationAccessService } from './conversation-access.service.js';
 import { ConversationEvents } from './conversation-events.service.js';
 import { excerptOf } from './excerpt.js';
+import { addMessageCounts } from './read-counts.js';
 import { AgentRequestsService, type BotRef, type OpenedRequest } from '../agents/agent-requests.service.js';
 import { MentionsService, type DisconnectedAgentRef, type MentionRef } from './mentions.service.js';
 
@@ -57,10 +58,10 @@ export class MessagesService {
     const conversation = await this.access.requireAccess(conversationId, personId);
     if (before !== undefined) await this.requireMessageOf(this.dataSource.manager, conversation.id, before, 'antes');
     const rows = await this.dataSource.query<MessageRow[]>(
-      `SELECT m.id, m.text, m.created_at, m.edited_at, m.deleted_at, p.id AS author_id, p.name AS author_name, p.username AS author_username, p.status_emoji AS author_emoji,
+      `SELECT m.id, m.text, m.created_at, m.edited_at, m.deleted_at, p.id AS author_id, p.name AS author_name, p.username AS author_username, p.status_emoji AS author_emoji, p.type AS author_type,
               q.id AS quote_id, q.text AS quote_text, q.deleted_at AS quote_deleted_at,
               qa.id AS quote_author_id, qa.name AS quote_author_name, qa.username AS quote_author_username,
-              qa.status_emoji AS quote_author_emoji
+              qa.status_emoji AS quote_author_emoji, qa.type AS quote_author_type
          FROM messages m JOIN people p ON p.id = m.author_id
          LEFT JOIN messages q ON q.id = m.quoted_message_id
          LEFT JOIN people qa ON qa.id = q.author_id
@@ -132,19 +133,7 @@ export class MessagesService {
         others,
         mentionedIds,
       });
-      const counts = new Map<string, ReadCounts>();
-      if (others.length > 0) {
-        const rows = await manager.query<CountRow[]>(
-          `INSERT INTO conversation_read_states AS rs (conversation_id, person_id, unread_count, mention_count)
-           SELECT $1, t.person, 1, t.mention FROM unnest($2::uuid[], $3::int[]) AS t(person, mention) ORDER BY t.person
-           ON CONFLICT (conversation_id, person_id)
-           DO UPDATE SET unread_count = rs.unread_count + 1, mention_count = rs.mention_count + EXCLUDED.mention_count,
-                         updated_at = now()
-           RETURNING person_id, unread_count, mention_count`,
-          [conversation.id, others, others.map((personId) => (mentionedIds.has(personId) ? 1 : 0))],
-        );
-        for (const row of rows) counts.set(row.person_id, toCounts(row));
-      }
+      const counts = await addMessageCounts(manager, conversation.id, others, mentionedIds);
       const [own] = await manager.query<CountRow[]>(
         `SELECT person_id, unread_count, mention_count FROM conversation_read_states
           WHERE conversation_id = $1 AND person_id = $2`,
@@ -380,12 +369,12 @@ export class MessagesService {
   }
 
   /** Uma mensagem no formato da API, com as menções e a citação. */
-  private async messageById(conversationId: string, messageId: string): Promise<ChatMessage> {
+  async messageById(conversationId: string, messageId: string): Promise<ChatMessage> {
     const [row] = await this.dataSource.query<MessageRow[]>(
-      `SELECT m.id, m.text, m.created_at, m.edited_at, m.deleted_at, p.id AS author_id, p.name AS author_name, p.username AS author_username, p.status_emoji AS author_emoji,
+      `SELECT m.id, m.text, m.created_at, m.edited_at, m.deleted_at, p.id AS author_id, p.name AS author_name, p.username AS author_username, p.status_emoji AS author_emoji, p.type AS author_type,
               q.id AS quote_id, q.text AS quote_text, q.deleted_at AS quote_deleted_at,
               qa.id AS quote_author_id, qa.name AS quote_author_name, qa.username AS quote_author_username,
-              qa.status_emoji AS quote_author_emoji
+              qa.status_emoji AS quote_author_emoji, qa.type AS quote_author_type
          FROM messages m JOIN people p ON p.id = m.author_id
          LEFT JOIN messages q ON q.id = m.quoted_message_id
          LEFT JOIN people qa ON qa.id = q.author_id
@@ -455,7 +444,7 @@ export class MessagesService {
   private async requireQuotable(manager: EntityManager, conversationId: string, quoteId: string): Promise<QuoteSource> {
     const [row] = await manager.query<QuoteSource[]>(
       `SELECT q.id, q.text, q.deleted_at, a.id AS author_id, a.name AS author_name, a.username AS author_username,
-              a.status_emoji AS author_emoji
+              a.status_emoji AS author_emoji, a.type AS author_type
          FROM messages q JOIN people a ON a.id = q.author_id
         WHERE q.id = $1 AND q.conversation_id = $2
           FOR SHARE OF q`,
@@ -484,6 +473,7 @@ interface MessageRow {
   author_name: string;
   author_username: string;
   author_emoji: string | null;
+  author_type?: string;
   quote_id?: string | null;
   quote_text?: string | null;
   quote_deleted_at?: Date | null;
@@ -491,6 +481,7 @@ interface MessageRow {
   quote_author_name?: string | null;
   quote_author_username?: string | null;
   quote_author_emoji?: string | null;
+  quote_author_type?: string | null;
 }
 
 /** A mensagem citada como o banco a devolve ao conferir o envio. */
@@ -502,6 +493,7 @@ interface QuoteSource {
   author_name: string;
   author_username: string;
   author_emoji: string | null;
+  author_type: string;
 }
 
 /** Os campos da citação no formato das linhas de mensagem. */
@@ -515,15 +507,25 @@ const quoteColumns = (quote: QuoteSource | null): Partial<MessageRow> =>
         quote_author_name: quote.author_name,
         quote_author_username: quote.author_username,
         quote_author_emoji: quote.author_emoji,
+        quote_author_type: quote.author_type,
       }
     : {};
+
+/** A marca `bot: true` no autor que é bot; nas pessoas, ausente (F08-T04). */
+const botMark = (type: string | null | undefined): { bot?: true } => (type === BOT_TYPE ? { bot: true } : {});
 
 function toQuote(row: MessageRow): ChatMessage['citacao'] {
   if (!row.quote_id) return null;
   const deleted = row.quote_deleted_at !== null && row.quote_deleted_at !== undefined;
   return {
     id: row.quote_id,
-    autor: { id: row.quote_author_id!, nome: row.quote_author_name!, usuario: row.quote_author_username!, emoji: row.quote_author_emoji ?? null },
+    autor: {
+      id: row.quote_author_id!,
+      nome: row.quote_author_name!,
+      usuario: row.quote_author_username!,
+      emoji: row.quote_author_emoji ?? null,
+      ...botMark(row.quote_author_type),
+    },
     // O texto de uma mensagem apagada nunca sai pela citação.
     trecho: deleted ? '' : excerptOf(row.quote_text ?? ''),
     apagada: deleted,
@@ -543,7 +545,7 @@ function toChatMessage(conversationId: string, row: MessageRow, mencoes: Mention
   return {
     id: row.id,
     conversa_id: conversationId,
-    autor: { id: row.author_id, nome: row.author_name, usuario: row.author_username, emoji: row.author_emoji },
+    autor: { id: row.author_id, nome: row.author_name, usuario: row.author_username, emoji: row.author_emoji, ...botMark(row.author_type) },
     // A mensagem apagada não leva texto, menções nem citação: o que ela dizia nunca sai pela API.
     texto: deleted ? '' : row.text,
     criada_em: row.created_at.toISOString(),

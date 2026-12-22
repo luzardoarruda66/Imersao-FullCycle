@@ -4,6 +4,7 @@ import {
   AGENT_DESCRIPTION_MAX,
   CATALOG_MAX,
   JOB_TITLE_MAX,
+  MESSAGE_TEXT_MAX,
   PERSON_NAME_MAX,
   PHONE_MAX,
   STATUS_EMOJIS,
@@ -11,6 +12,7 @@ import {
 } from '../config/values.js';
 import { USERNAME_FORMAT } from '../accounts/username-rule.js';
 import { REFUSAL_REASONS } from '../database/entities/agent-request.entity.js';
+import { BOT_REPLY_OUTCOMES } from '../conversations/bot-replies.schemas.js';
 import { ERROR_CODES } from '../errors/app-error.js';
 
 /** Gerado depois de `setGlobalPrefix`, senão os `paths` saem sem o `/v1`. */
@@ -276,5 +278,45 @@ export function buildOpenApiDocument(app: INestApplication) {
     404: error('pedido_inexistente (id que não existe, não é UUID ou é de um pedido de outra pessoa)'),
     409: error('pedido_encerrado (já fechado, ou vencido, que a consulta grava como expirado)'),
   }, { type: 'object', required: ['motivo'], additionalProperties: false, properties: { motivo: { type: 'string', enum: [...REFUSAL_REASONS] } } });
+  set('/v1/bot/pedidos/{id}/resposta', 'post', {
+    201: {
+      description: 'A mensagem do bot (`ChatMessage` do `chat-events`), com `autor.bot` e a `citacao` da mensagem do pedido, sem menções; a repetição devolve a mesma mensagem',
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            additionalProperties: true,
+            required: ['id', 'conversa_id', 'autor', 'texto', 'criada_em', 'mencoes', 'citacao'],
+            properties: {
+              id: { type: 'string', format: 'uuid' },
+              conversa_id: { type: 'string', format: 'uuid' },
+              autor: {
+                type: 'object',
+                additionalProperties: true,
+                required: ['id', 'nome', 'usuario', 'bot'],
+                properties: { ...agentRef, bot: { type: 'boolean', enum: [true] } },
+              },
+              texto: { type: 'string' },
+              criada_em: { type: 'string', format: 'date-time' },
+              mencoes: { type: 'array', maxItems: 0, items: {} },
+              citacao: { type: 'object', additionalProperties: true, description: 'A mensagem do pedido; `apagada` quando ela foi apagada' },
+            },
+          },
+        },
+      },
+    },
+    400: error('dados_invalidos'),
+    401: error('credencial_invalida'),
+    404: error('pedido_inexistente (id que não existe ou não é UUID)'),
+    409: error('pedido_encerrado (fechado por outra transição, ou vencido, que a consulta grava como expirado)'),
+  }, {
+    type: 'object',
+    required: ['texto', 'desfecho'],
+    additionalProperties: false,
+    properties: {
+      texto: { type: 'string', minLength: 1, maxLength: MESSAGE_TEXT_MAX, description: 'Aparado antes de conferir o tamanho' },
+      desfecho: { type: 'string', enum: [...BOT_REPLY_OUTCOMES] },
+    },
+  });
   return document;
 }

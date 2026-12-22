@@ -1228,6 +1228,178 @@
         ]
       }
     },
+    "/v1/bot/pedidos/{id}/resposta": {
+      "post": {
+        "operationId": "BotRepliesController_reply",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "texto",
+                  "desfecho"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "texto": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000,
+                    "description": "Aparado antes de conferir o tamanho"
+                  },
+                  "desfecho": {
+                    "type": "string",
+                    "enum": [
+                      "respondido",
+                      "falhou"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "A mensagem do bot (`ChatMessage` do `chat-events`), com `autor.bot` e a `citacao` da mensagem do pedido, sem menções; a repetição devolve a mesma mensagem",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "required": [
+                    "id",
+                    "conversa_id",
+                    "autor",
+                    "texto",
+                    "criada_em",
+                    "mencoes",
+                    "citacao"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "conversa_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "autor": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "required": [
+                        "id",
+                        "nome",
+                        "usuario",
+                        "bot"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "O id da linha do bot"
+                        },
+                        "nome": {
+                          "type": "string"
+                        },
+                        "usuario": {
+                          "type": "string"
+                        },
+                        "bot": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        }
+                      }
+                    },
+                    "texto": {
+                      "type": "string"
+                    },
+                    "criada_em": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "mencoes": {
+                      "type": "array",
+                      "maxItems": 0,
+                      "items": {}
+                    },
+                    "citacao": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "A mensagem do pedido; `apagada` quando ela foi apagada"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "dados_invalidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "credencial_invalida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "pedido_inexistente (id que não existe ou não é UUID)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "pedido_encerrado (fechado por outra transição, ou vencido, que a consulta grava como expirado)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bot": []
+          }
+        ],
+        "summary": "Gravar a resposta do bot ao pedido (a repetição devolve a mesma mensagem)",
+        "tags": [
+          "bot"
+        ]
+      }
+    },
     "/v1/notificacoes/nao-lidas": {
       "get": {
         "operationId": "NotificationsController_unread",

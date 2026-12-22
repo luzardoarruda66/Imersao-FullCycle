@@ -36,6 +36,7 @@ describe('Snapshot OpenAPI', () => {
       '/v1/conversas/{id}/leitura',
       '/v1/conversas/{id}/mensagens/{mensagemId}',
       '/v1/membros',
+      '/v1/bot/pedidos/{id}/resposta',
       '/v1/notificacoes/nao-lidas',
       '/v1/notificacoes/leitura',
       '/v1/notificacoes/{id}/leitura',

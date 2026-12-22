@@ -41,6 +41,8 @@ export interface TestApp {
   registerCatalog: (agentes: CatalogEntryInput[], token?: string) => ReturnType<ReturnType<typeof request>['put']>;
   /** Liga ou desliga a conexão do bot do @usuário dado direto no banco e devolve o id da linha do bot. */
   connectAgent: (usuario: string, connected?: boolean) => Promise<string>;
+  /** Grava a resposta do bot ao pedido, com o Bearer do `BOT_TOKEN` (ou o token dado; `null` omite o cabeçalho). */
+  botReply: (id: string, body: unknown, token?: string | null) => ReturnType<ReturnType<typeof request>['post']>;
   close: () => Promise<void>;
 }
 
@@ -161,6 +163,10 @@ export async function createTestApp({ awayWaitMs }: { awayWaitMs?: number } = {}
         number,
       ];
       return rows[0]!.id;
+    },
+    botReply: (id, body, token = process.env.BOT_TOKEN!) => {
+      const call = request(app.getHttpServer()).post(`/v1/bot/pedidos/${id}/resposta`);
+      return (token === null ? call : call.set('Authorization', `Bearer ${token}`)).send(body as object);
     },
     app,
     clock,

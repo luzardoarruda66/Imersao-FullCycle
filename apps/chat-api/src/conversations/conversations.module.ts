@@ -10,6 +10,8 @@ import { PersonEntity } from '../database/entities/person.entity.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 import { PresenceModule } from '../presence/presence.module.js';
 import { RealtimeModule } from '../realtime/realtime.module.js';
+import { BotRepliesController } from './bot-replies.controller.js';
+import { BotRepliesService } from './bot-replies.service.js';
 import { ConversationAccessService } from './conversation-access.service.js';
 import { ConversationEvents } from './conversation-events.service.js';
 import { ConversationsController } from './conversations.controller.js';
@@ -28,8 +30,8 @@ import { TypingService } from './typing.service.js';
     NotificationsModule,
     AgentsModule,
   ],
-  controllers: [ConversationsController, MembersController],
-  providers: [ConversationAccessService, ConversationEvents, ConversationsService, MentionsService, MessagesService, TypingService],
+  controllers: [ConversationsController, MembersController, BotRepliesController],
+  providers: [BotRepliesService, ConversationAccessService, ConversationEvents, ConversationsService, MentionsService, MessagesService, TypingService],
   exports: [ConversationAccessService],
 })
 export class ConversationsModule {}

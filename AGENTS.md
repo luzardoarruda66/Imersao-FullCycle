@@ -90,6 +90,8 @@ O GitHub Actions (`.github/workflows/ci.yml`) roda em todo PR para a `main` e em
 ./scripts/ci.sh <chat-events|chat-api|web|agents|navegador>
 ```
 
+PR que só muda arquivos `.md` não sobe o ambiente: o job `mudancas` detecta isso, e as cinco conferências terminam verdes em segundos. Basta abrir o PR, sem cancelar a CI nem tirar a proteção.
+
 Na falha do `navegador`, os rastros do Playwright e os logs das aplicações ficam no artefato `navegador` da execução. Não há repetição automática de teste. Os nomes das cinco conferências são o contrato com a proteção da `main`: ao renomear um job, atualize o `scripts/proteger-main.sh` e aplique-o de novo.
 
 ### Rede entre serviços

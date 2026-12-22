@@ -84,6 +84,8 @@ test.describe("Menção, citação e edição", () => {
     await open(bia, name);
     await expect(message(bia, original).getByText("@e2e-canais-b", { exact: true })).toBeVisible();
     await expect(link(bia, name)).toBeVisible();
+    // O toast da menção some sozinho; no meio da saída, a opacidade parcial dele falsearia o contraste.
+    await expect(bia.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 15_000 });
     // A linha que menciona quem lê fica destacada, e o destaque não derruba o contraste, nos dois temas.
     for (const colorScheme of ["light", "dark"] as const) {
       await bia.emulateMedia({ colorScheme });

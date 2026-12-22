@@ -16,10 +16,15 @@ wait_for() {
   done
 }
 
-# Reinicia o `agents`, o que encerra o servidor que estiver nele, e espera a instalação da subida (quando resta o `tail`).
+# Espera a instalação da subida do contêiner (quando resta o `tail`): um servidor ligado no meio dela não sobe.
+wait_install() {
+  wait_for "a instalação em $1" "$COMPOSE top $1 | grep -v 'sh -c' | grep -q 'tail -f'"
+}
+
+# Reinicia o `agents`, o que encerra o servidor que estiver nele.
 restart_agents() {
   $COMPOSE restart --timeout 2 agents
-  wait_for "a instalação em agents" "$COMPOSE top agents | grep -q 'tail -f'"
+  wait_install agents
 }
 
 # Devolve o ambiente: religa a `chat-api`, se este script a parou, e troca o `agents` de teste pelo de desenvolvimento.
@@ -28,7 +33,7 @@ agents_replaced=false
 restore() {
   set +e # uma falha aqui não impede o resto nem troca o resultado da suíte
   if $chat_api_stopped; then
-    $COMPOSE start chat-api >/dev/null && $COMPOSE exec -d chat-api pnpm start:dev
+    $COMPOSE start chat-api >/dev/null && wait_install chat-api && $COMPOSE exec -d chat-api pnpm start:dev
   fi
   if $agents_replaced; then
     # Sem `apps/agents/.env` (na CI), este servidor não sobe por falta do `MODEL`, e nada depende dele.

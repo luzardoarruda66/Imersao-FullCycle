@@ -5,6 +5,92 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/v1/pedidos": {
+      "post": {
+        "summary": "Create Pedido",
+        "operationId": "create_pedido_v1_pedidos_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Pedido aceito; o atendimento segue em segundo plano"
+          },
+          "400": {
+            "description": "dados_invalidos (details.campos)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "credencial_invalida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "agente_inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "limite_de_pedidos (details.segundos_restantes, de 1 a 60)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "erro_interno",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "servico_indisponivel (Redis fora)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "servico": []
+          }
+        ]
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -36,6 +122,57 @@
   },
   "components": {
     "schemas": {
+      "ErrorBody": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorDetail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "ErrorBody",
+        "description": "`{ \"error\": { \"code\", \"message\", \"details\" } }`, o mesmo das outras APIs."
+      },
+      "ErrorDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "credencial_invalida",
+              "dados_invalidos",
+              "agente_inexistente",
+              "limite_de_pedidos",
+              "servico_indisponivel",
+              "erro_interno"
+            ],
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorDetail"
+      },
       "Health": {
         "properties": {
           "status": {
@@ -52,6 +189,84 @@
           "status"
         ],
         "title": "Health"
+      },
+      "PedidoIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "agente": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Agente"
+          },
+          "texto": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Texto"
+          },
+          "solicitante": {
+            "$ref": "#/components/schemas/Solicitante"
+          },
+          "fuso": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Fuso"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "agente",
+          "texto",
+          "solicitante",
+          "fuso"
+        ],
+        "title": "PedidoIn"
+      },
+      "Solicitante": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "nome": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Nome"
+          },
+          "administrador": {
+            "type": "boolean",
+            "title": "Administrador"
+          },
+          "permissao_dados": {
+            "type": "boolean",
+            "title": "Permissao Dados"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "nome",
+          "administrador",
+          "permissao_dados"
+        ],
+        "title": "Solicitante",
+        "description": "Quem pediu, como a sessão do BFF o conhece."
+      }
+    },
+    "securitySchemes": {
+      "servico": {
+        "type": "http",
+        "scheme": "bearer"
       }
     }
   }

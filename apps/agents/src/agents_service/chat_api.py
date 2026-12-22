@@ -1,12 +1,17 @@
 """Cliente das rotas de bot da API do chat, com o Bearer do `BOT_TOKEN` (spec da F1-08, "Contrato")."""
 
 from collections.abc import Sequence
+from typing import Literal
 
 import httpx
 from pydantic import BaseModel
 
 # Tempo limite das rotas de bot (spec da F1-08, "Valores de regra novos").
 BOT_ROUTE_TIMEOUT_S = 5.0
+# Cópia do `tamanho da mensagem` da API do chat (LLD, "Valores e configuração"): projetos independentes.
+MESSAGE_TEXT_MAX = 4000
+
+Desfecho = Literal["respondido", "falhou"]
 
 
 class CatalogEntry(BaseModel):
@@ -37,6 +42,14 @@ class ChatApiClient:
 
     async def register_catalog(self, entries: Sequence[CatalogEntry]) -> None:
         response = await self._http.put("/v1/bot/catalogo", json={"agentes": [entry.model_dump() for entry in entries]})
+        if not response.is_success:
+            raise ChatApiError(response.status_code, _error_code(response))
+
+    async def post_reply(self, request_id: str, texto: str, desfecho: Desfecho) -> None:
+        """Grava a resposta do bot ao pedido; o 409 `pedido_encerrado` diz que o pedido já fechou."""
+        response = await self._http.post(
+            f"/v1/bot/pedidos/{request_id}/resposta", json={"texto": texto, "desfecho": desfecho}
+        )
         if not response.is_success:
             raise ChatApiError(response.status_code, _error_code(response))
 

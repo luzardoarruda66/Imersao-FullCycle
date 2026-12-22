@@ -1,0 +1,65 @@
+"""O modelo dos agentes: o `LiteLlm` do provedor, ou o modelo falso `teste/eco` (LLD, "Provedor do modelo")."""
+
+from collections.abc import AsyncGenerator
+
+import litellm
+from google.adk.models.base_llm import BaseLlm
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.models.llm_request import LlmRequest
+from google.adk.models.llm_response import LlmResponse
+from google.genai import types
+
+from agents_service.config import FAKE_MODEL, Settings
+
+# Teto de tokens de saída do pedido comum (spec da F1-08, "Valores de regra novos").
+MAX_OUTPUT_TOKENS = 500
+# Tempo limite da chamada ao modelo (spec da F1-08).
+MODEL_TIMEOUT_S = 20.0
+# O que o `teste/eco` responde, sempre.
+ECHO_REPLY = "Olá! Sou o Assistente, em modo de teste."
+
+
+class EchoLlm(BaseLlm):
+    """Responde sempre `ECHO_REPLY`, com uso zero, sem chamar provedor. Só com `AGENTS_ENV=test`."""
+
+    model: str = FAKE_MODEL
+
+    async def generate_content_async(
+        self, llm_request: LlmRequest, stream: bool = False
+    ) -> AsyncGenerator[LlmResponse]:
+        yield LlmResponse(
+            content=types.Content(role="model", parts=[types.Part(text=ECHO_REPLY)]),
+            usage_metadata=types.GenerateContentResponseUsageMetadata(
+                prompt_token_count=0, candidates_token_count=0, total_token_count=0
+            ),
+        )
+
+
+def build_model(settings: Settings) -> BaseLlm:
+    if settings.model == FAKE_MODEL:
+        return EchoLlm()
+    # O `Settings` garante a chave com um modelo real; ela vai ao LiteLLM daqui, nunca pela variável do provedor.
+    assert settings.model_api_key is not None
+    return LiteLlm(
+        model=settings.model,
+        api_key=settings.model_api_key.get_secret_value(),
+        timeout=MODEL_TIMEOUT_S,
+        num_retries=0,
+    )
+
+
+class UnknownPrice(Exception):
+    """O LiteLLM não conhece o preço do modelo: o teto não pode ser conferido."""
+
+
+def request_cost(model_name: str, prompt_tokens: int, completion_tokens: int) -> float:
+    """Custo em US$ dos tokens de entrada e de saída, pelo `cost_per_token` do LiteLLM."""
+    if model_name == FAKE_MODEL:
+        return 0.0
+    try:
+        prompt_cost, completion_cost = litellm.cost_per_token(
+            model=model_name, prompt_tokens=prompt_tokens, completion_tokens=completion_tokens
+        )
+    except Exception as error:
+        raise UnknownPrice(model_name) from error
+    return float(prompt_cost) + float(completion_cost)

@@ -3,7 +3,7 @@ import { getMentionable } from "@/server/conversations";
 
 /**
  * A lista de `@` do campo de mensagem (LLD, seção 8, "Cliente"): repassa o cookie à API do chat, que confere a sessão
- * e a participação, e devolve só id, nome e @usuário. Uma sessão que a API não reconhece apaga o cookie velho e responde 401.
+ * e a participação, e devolve só id, nome, @usuário, tipo (pessoa ou agente) e cargo. Uma sessão que a API não reconhece apaga o cookie velho e responde 401.
  */
 export async function GET(request: Request, { params }: RouteContext<"/api/conversas/[id]/mencionaveis">) {
   const { id } = await params;
@@ -14,7 +14,9 @@ export async function GET(request: Request, { params }: RouteContext<"/api/conve
   const result = await getMentionable(id, terms[0] ?? "");
   switch (result.kind) {
     case "ok":
-      return Response.json({ pessoas: result.data.pessoas.map(({ id: personId, nome, usuario }) => ({ id: personId, nome, usuario })) });
+      return Response.json({
+        pessoas: result.data.pessoas.map(({ id: optionId, nome, usuario, tipo, cargo }) => ({ id: optionId, nome, usuario, tipo, cargo })),
+      });
     case "invalid-session":
       await clearSessionCookie();
       return Response.json({ error: { code: "sessao_invalida" } }, { status: 401 });

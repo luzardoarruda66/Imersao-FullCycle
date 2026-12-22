@@ -4,6 +4,7 @@ import type { ChatMessage } from "chat-events";
 import { ArrowDown, Copy, CornerUpLeft, Pencil, Trash2 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { AgentDisconnectedNotice } from "@/app/components/agent/agent-disconnected-notice";
 import { MessageEditor } from "@/app/components/conversation/message-editor";
 import { MessageActions, type MessageAction } from "@/app/components/conversation/message-actions";
 import { MessageText } from "@/app/components/conversation/message-text";
@@ -15,6 +16,7 @@ import { cn } from "@/app/utils/cn";
 import { useMounted } from "@/app/utils/use-mounted";
 import { useNow } from "@/app/utils/use-now";
 import { copyText } from "@/lib/clipboard";
+import type { AgentRef } from "@/lib/agents";
 import { useMember } from "@/lib/live-profiles";
 import { canEdit, formatTime, groupByDay } from "@/lib/messages";
 
@@ -104,8 +106,10 @@ function MessageItem({
   editing,
   onGoToMessage,
   highlighted,
+  disconnectedAgents,
 }: {
   highlighted: boolean;
+  disconnectedAgents?: AgentRef[];
   message: ChatMessage;
   mounted: boolean;
   currentMemberId?: string;
@@ -153,6 +157,10 @@ function MessageItem({
             {message.editada_em && <span className="text-caption text-fg-muted"> (editada)</span>}
           </p>
         )}
+        {!message.apagada &&
+          disconnectedAgents?.map((agent) => (
+          <AgentDisconnectedNotice key={agent.id} agent={agent} memberId={currentMemberId} />
+        ))}
       </div>
       {!isEditing && <MessageActions actions={actionsOf(message, { onQuote, onEdit, onDelete }, canEditNow)} />}
     </li>
@@ -220,6 +228,7 @@ export function MessageList({
   editing,
   onGoToMessage,
   highlightedId,
+  agentNotices,
 }: {
   messages: ChatMessage[];
   intro: React.ReactNode;
@@ -242,6 +251,8 @@ export function MessageList({
   onGoToMessage?: (id: string) => void;
   /** A mensagem a que a pessoa foi levada. */
   highlightedId?: string | null;
+  /** Por id de mensagem, os agentes desconectados que ela mencionou: o aviso abaixo dela, só para quem a enviou. */
+  agentNotices?: Record<string, AgentRef[]>;
 }) {
   const mounted = useMounted();
   const scroller = useRef<HTMLDivElement>(null);
@@ -326,6 +337,7 @@ export function MessageList({
                         editing={editing}
                         onGoToMessage={onGoToMessage}
                         highlighted={message.id === highlightedId}
+                        disconnectedAgents={agentNotices?.[message.id]}
                       />
                     ))}
                   </ul>

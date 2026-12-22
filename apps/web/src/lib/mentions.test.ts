@@ -1,4 +1,5 @@
-import { matchesTerm, activeMention, insertMention, splitMentions } from "./mentions";
+import type { AgentList } from "./agents";
+import { matchesTerm, activeMention, insertMention, mentionChoices, splitMentions, type MentionOption } from "./mentions";
 
 describe("activeMention", () => {
   it("acha o @ aberto logo antes do cursor, no começo do texto ou depois de espaço", () => {
@@ -85,5 +86,33 @@ describe("matchesTerm", () => {
     expect(matchesTerm(joao, "lim")).toBe(true);
     expect(matchesTerm(joao, "joao")).toBe(true);
     expect(matchesTerm(joao, "caio")).toBe(false);
+  });
+});
+
+describe("mentionChoices", () => {
+  const person = (id: string, nome: string, usuario: string): MentionOption => ({ id, nome, usuario, tipo: "pessoa", cargo: null });
+  const agentOption = (id: string, nome: string, usuario: string): MentionOption => ({ id, nome, usuario, tipo: "agente", cargo: null });
+  const agent = (id: string, nome: string, usuario: string, conectado: boolean) => ({ id, nome, usuario, descricao: "Faz coisas.", conectado });
+  const BIA = person("p-bia", "Bia Souza", "bia");
+  const ZE = person("p-ze", "Zé Lima", "ze");
+  const ASSISTENTE = agentOption("b-assistente", "Assistente", "assistente");
+
+  it("mentionChoices tira o agente desconectado e põe o conectado que casa com a busca", () => {
+    const list: AgentList = {
+      agentes: [agent("b-assistente", "Assistente", "assistente", false), agent("b-vendas", "Vendas", "vendas", true), agent("b-relatorio", "Relatório", "relatorio", true)],
+      administradores: [],
+    };
+    expect(mentionChoices([ASSISTENTE, BIA, ZE], list, "")).toEqual([BIA, agentOption("b-relatorio", "Relatório", "relatorio"), agentOption("b-vendas", "Vendas", "vendas"), ZE]);
+    expect(mentionChoices([BIA], list, "ven")).toEqual([BIA, agentOption("b-vendas", "Vendas", "vendas")]);
+  });
+
+  it("não repete o agente que a resposta já trouxe", () => {
+    const list: AgentList = { agentes: [agent("b-assistente", "Assistente", "assistente", true)], administradores: [] };
+    expect(mentionChoices([ASSISTENTE, BIA], list, "")).toEqual([ASSISTENTE, BIA]);
+  });
+
+  it("sem a lista de agentes, vale a resposta como veio", () => {
+    expect(mentionChoices([ASSISTENTE, BIA], null, "")).toEqual([ASSISTENTE, BIA]);
+    expect(mentionChoices([ASSISTENTE, BIA], undefined, "")).toEqual([ASSISTENTE, BIA]);
   });
 });

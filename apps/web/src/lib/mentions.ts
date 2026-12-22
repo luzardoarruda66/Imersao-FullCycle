@@ -1,4 +1,5 @@
 import type { ChatMessage } from "chat-events";
+import type { AgentList } from "./agents";
 
 /**
  * Os caracteres de um @usuário (LLD, "Valores e configuração", "Formato do @usuário"). Quem decide o que é menção é a API
@@ -32,6 +33,36 @@ const plain = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").t
  */
 export function matchesTerm(person: { nome: string; usuario: string }, term: string): boolean {
   return plain(person.usuario).includes(plain(term)) || plain(person.nome).includes(plain(term));
+}
+
+/** Uma opção da lista de `@`, como `mencionaveis` a devolve: um participante ou um agente conectado (`cargo` nulo no agente). */
+export interface MentionOption {
+  id: string;
+  nome: string;
+  usuario: string;
+  tipo: "pessoa" | "agente";
+  cargo: string | null;
+}
+
+const byName = new Intl.Collator("pt-BR", { sensitivity: "base" });
+
+/**
+ * A lista de `@` ajustada pela lista de agentes do SWR, que o `agente_atualizado` mantém em dia: sai o agente que ficou
+ * desconectado e entra, na ordem por nome, o conectado que casa com a busca e que a resposta não trouxe. Sem a lista,
+ * vale a resposta como veio.
+ */
+export function mentionChoices(options: MentionOption[], agents: AgentList | null | undefined, term: string): MentionOption[] {
+  if (!agents) return options;
+  const connected = new Map(agents.agentes.map((agent) => [agent.id, agent.conectado]));
+  const choices = options.filter((option) => option.tipo !== "agente" || connected.get(option.id) !== false);
+  const present = new Set(choices.map((option) => option.id));
+  for (const agent of agents.agentes) {
+    if (!agent.conectado || present.has(agent.id) || !matchesTerm(agent, term)) continue;
+    const added: MentionOption = { id: agent.id, nome: agent.nome, usuario: agent.usuario, tipo: "agente", cargo: null };
+    const at = choices.findIndex((option) => byName.compare(option.nome, agent.nome) > 0);
+    choices.splice(at === -1 ? choices.length : at, 0, added);
+  }
+  return choices;
 }
 
 /** Troca o `@` digitado pelo @usuário escolhido, com um espaço depois, e dá a nova posição do cursor. */

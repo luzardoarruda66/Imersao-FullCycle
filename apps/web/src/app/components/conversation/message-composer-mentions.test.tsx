@@ -1,27 +1,43 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { SWRConfig } from "swr";
+import { useEffect } from "react";
+import { SWRConfig, useSWRConfig, type ScopedMutator } from "swr";
 import { sendMessageAction } from "@/app/actions/conversations";
+import { AGENTS_KEY, type AgentList } from "@/lib/agents";
 import { MessageComposer } from "./message-composer";
 
 vi.mock("@/app/actions/conversations", () => ({ sendMessageAction: vi.fn() }));
 const action = vi.mocked(sendMessageAction);
 const fetchMock = vi.fn();
 
-const BIA = { id: "p2", nome: "Bia Souza", usuario: "bia" };
-const CAIO = { id: "p3", nome: "Caio Lima", usuario: "caio" };
+const BIA = { id: "p2", nome: "Bia Souza", usuario: "bia", tipo: "pessoa", cargo: "Designer" };
+const CAIO = { id: "p3", nome: "Caio Lima", usuario: "caio", tipo: "pessoa", cargo: null };
+const ASSISTENTE = { id: "b1", nome: "Assistente", usuario: "assistente", tipo: "agente", cargo: null };
+const agent = (id: string, nome: string, conectado: boolean) => ({ id, nome, usuario: nome.toLowerCase(), descricao: "Ajuda.", conectado });
 const PLACEHOLDER = "Mensagem para #geral";
 
 const reply = (pessoas: object[]) => ({ ok: true, status: 200, json: async () => ({ pessoas }) });
 const urlOf = (call: unknown[]) => String(call[0]);
 
-function setup() {
+let mutateCache: ScopedMutator;
+function CacheHandle() {
+  const { mutate } = useSWRConfig();
+  useEffect(() => {
+    mutateCache = mutate;
+  }, [mutate]);
+  return null;
+}
+
+function setup(agents?: AgentList) {
   const user = userEvent.setup();
   render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <CacheHandle />
       <MessageComposer conversationId="c 1" placeholder={PLACEHOLDER} onSent={() => {}} />
     </SWRConfig>,
   );
+  // A lista de agentes chega ao cache pela lateral (`useAgentList`); aqui ela é posta direto.
+  if (agents) act(() => void mutateCache(AGENTS_KEY, agents, { revalidate: false }));
   return { user, field: screen.getByRole("textbox", { name: PLACEHOLDER }) };
 }
 const options = () => screen.queryAllByRole("option").map((option) => option.textContent);
@@ -44,6 +60,37 @@ describe("MessageComposer: lista de @", () => {
     expect(urlOf(fetchMock.mock.calls.at(-1)!)).toBe("/api/conversas/c%201/mencionaveis?busca=");
     expect(options()[0]).toContain("Bia Souza");
     expect(options()[0]).toContain("@bia");
+  });
+
+  it("o agente aparece com o avatar e a marca Agente e pode ser escolhido", async () => {
+    fetchMock.mockResolvedValue(reply([ASSISTENTE, BIA, CAIO]));
+    const { user, field } = setup();
+    await user.type(field, "oi @");
+    const option = await screen.findByRole("option", { name: /Assistente/ });
+    expect(option).toHaveTextContent("@assistente · Agente");
+    expect(option.querySelector("svg.lucide-bot")).not.toBeNull();
+    // A pessoa, com o avatar de iniciais e o cargo; sem cargo, só o @usuário.
+    expect(screen.getByRole("option", { name: /Bia Souza/ })).toHaveTextContent("@bia · Designer");
+    expect(screen.getByRole("option", { name: /Bia Souza/ }).querySelector("svg.lucide-bot")).toBeNull();
+    expect(screen.getByRole("option", { name: /Caio Lima/ })).toHaveTextContent(/@caio$/);
+
+    await user.keyboard("{Enter}");
+    expect(field).toHaveValue("oi @assistente ");
+    await user.type(field, "e @");
+    await user.click(await screen.findByRole("option", { name: /Assistente/ }));
+    expect(field).toHaveValue("oi @assistente e @assistente ");
+  });
+
+  it("agente_atualizado muda a lista de @ sem nova requisição", async () => {
+    fetchMock.mockResolvedValue(reply([ASSISTENTE, BIA]));
+    const { user, field } = setup({ agentes: [agent("b1", "Assistente", true), agent("b2", "Vendas", false)], administradores: [] });
+    await user.type(field, "@");
+    await screen.findByRole("option", { name: /Assistente/ });
+    const calls = fetchMock.mock.calls.length;
+
+    act(() => void mutateCache(AGENTS_KEY, { agentes: [agent("b1", "Assistente", false), agent("b2", "Vendas", true)], administradores: [] }, { revalidate: false }));
+    expect(options()).toEqual([expect.stringContaining("Bia Souza"), expect.stringContaining("Vendas")]);
+    expect(fetchMock).toHaveBeenCalledTimes(calls);
   });
 
   it("filtra pelo que vem depois do @", async () => {

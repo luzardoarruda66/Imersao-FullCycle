@@ -29,10 +29,10 @@ describe("MessageComposer", () => {
   beforeEach(() => action.mockReset());
 
   it("envia com Enter, entrega a mensagem gravada e limpa o campo", async () => {
-    action.mockResolvedValue({ status: "sent", message: sent });
+    action.mockResolvedValue({ status: "sent", agentesDesconectados: [], message: sent });
     const { user, onSent, field } = setup();
     await user.type(field, "oi{Enter}");
-    await waitFor(() => expect(onSent).toHaveBeenCalledWith(sent));
+    await waitFor(() => expect(onSent).toHaveBeenCalledWith(sent, []));
     expect(action).toHaveBeenCalledTimes(1);
     expect(action.mock.calls[0]![0]).toBe("c1");
     expect(Object.fromEntries(action.mock.calls[0]![2])).toEqual({ texto: "oi", envio_id: expect.any(String) });
@@ -55,7 +55,7 @@ describe("MessageComposer", () => {
   });
 
   it("envia pelo botão", async () => {
-    action.mockResolvedValue({ status: "sent", message: sent });
+    action.mockResolvedValue({ status: "sent", agentesDesconectados: [], message: sent });
     const { user, field } = setup();
     await user.type(field, "oi");
     await user.click(screen.getByRole("button", { name: "Enviar mensagem" }));
@@ -102,7 +102,7 @@ describe("MessageComposer: identificador de envio", () => {
   };
 
   it("reusa o identificador ao tentar de novo e gera outro para a mensagem seguinte", async () => {
-    action.mockResolvedValueOnce(failed).mockResolvedValue({ status: "sent", message: sent });
+    action.mockResolvedValueOnce(failed).mockResolvedValue({ status: "sent", agentesDesconectados: [], message: sent });
     const { user, field } = setup();
     await user.type(field, "oi{Enter}");
     await screen.findByRole("alert");
@@ -128,13 +128,13 @@ describe("MessageComposer: identificador de envio", () => {
   });
 
   it("com a rede fora, avisa, mantém o texto e reusa o identificador", async () => {
-    action.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue({ status: "sent", message: sent });
+    action.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue({ status: "sent", agentesDesconectados: [], message: sent });
     const { user, field, onSent } = setup();
     await user.type(field, "oi{Enter}");
     expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível enviar a mensagem.");
     expect(field).toHaveValue("oi");
     await retry(user, field, 2);
-    await waitFor(() => expect(onSent).toHaveBeenCalledWith(sent));
+    await waitFor(() => expect(onSent).toHaveBeenCalledWith(sent, []));
     const [first, second] = sendIds();
     expect(second).toBe(first);
   });

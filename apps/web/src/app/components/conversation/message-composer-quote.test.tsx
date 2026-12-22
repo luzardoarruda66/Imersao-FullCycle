@@ -88,7 +88,7 @@ describe("MessageComposer: citação", () => {
   });
 
   it("depois de enviar, entrega a mensagem gravada (quem usa limpa a citação)", async () => {
-    action.mockResolvedValue({ status: "sent", message: { ...quoted, id: "novo", citacao: { id: QUOTE_ID, autor: quoted.autor, trecho: "x", apagada: false } } });
+    action.mockResolvedValue({ status: "sent", agentesDesconectados: [], message: { ...quoted, id: "novo", citacao: { id: QUOTE_ID, autor: quoted.autor, trecho: "x", apagada: false } } });
     const { user, field, onSent } = setup();
     await user.type(field, "oi{Enter}");
     await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));

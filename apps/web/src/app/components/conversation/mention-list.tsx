@@ -1,13 +1,21 @@
+import { AgentAvatar } from "@/app/components/agent/agent-avatar";
 import { Avatar } from "@/app/components/ui/avatar";
 import { Spinner } from "@/app/components/ui/spinner";
 import { cn } from "@/app/utils/cn";
-import type { PersonSummary } from "@/lib/people";
+import type { MentionOption } from "@/lib/mentions";
 
-export const mentionOptionId = (listId: string, person: PersonSummary) => `${listId}-${person.id}`;
+export const mentionOptionId = (listId: string, option: MentionOption) => `${listId}-${option.id}`;
+
+/** O que vem depois do nome: o @usuário e, ao lado, a marca "Agente" ou o cargo da pessoa, quando ela tem. */
+function detailOf(option: MentionOption): string {
+  const tag = option.tipo === "agente" ? "Agente" : option.cargo;
+  return tag ? `@${option.usuario} · ${tag}` : `@${option.usuario}`;
+}
 
 /**
- * A lista de `@` sobre o campo de mensagem (`MentionOption`): os participantes da conversa, filtrados pelo que a pessoa
- * digitou. É um `listbox` ligado ao campo por `aria-activedescendant`; o foco nunca sai do campo. Sem resultado ou com
+ * A lista de `@` sobre o campo de mensagem (`MentionOption`, frames "Lista de menções com Agente"): os participantes
+ * da conversa e os agentes conectados, filtrados pelo que a pessoa digitou. O agente vem com o `AgentAvatar` e a marca
+ * "Agente"; a pessoa, com o avatar de iniciais e o cargo. É um `listbox` ligado ao campo por `aria-activedescendant`; o foco nunca sai do campo. Sem resultado ou com
  * falha na busca, mostra o aviso no lugar das opções.
  */
 export function MentionList({
@@ -18,10 +26,10 @@ export function MentionList({
   onChoose,
 }: {
   id: string;
-  people: PersonSummary[];
+  people: MentionOption[];
   activeIndex: number;
   status: "loading" | "ready" | "error";
-  onChoose: (person: PersonSummary) => void;
+  onChoose: (option: MentionOption) => void;
 }) {
   const notice =
     status === "error"
@@ -42,13 +50,15 @@ export function MentionList({
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onChoose(person)}
             className={cn(
-              "flex h-9 shrink-0 cursor-pointer items-center gap-3 px-3 text-body",
+              "flex h-9 shrink-0 cursor-pointer items-center gap-2 px-4 text-body",
               index === activeIndex ? "bg-sidebar-active text-sidebar-on-active" : "text-fg hover:bg-surface-inset",
             )}
           >
-            <Avatar name={person.nome} size="xs" />
-            <span className="font-black">{person.nome}</span>
-            <span className={index === activeIndex ? "text-sidebar-on-active" : "text-fg-muted"}>@{person.usuario}</span>
+            {person.tipo === "agente" ? <AgentAvatar size="xs" /> : <Avatar name={person.nome} size="xs" />}
+            <span className="shrink-0 font-bold">{person.nome}</span>
+            <span className={cn("min-w-0 flex-1 truncate", index === activeIndex ? "text-sidebar-on-active" : "text-fg-muted")}>
+              {detailOf(person)}
+            </span>
           </li>
         ))}
       </ul>

@@ -10,6 +10,9 @@ export interface Agent {
   conectado: boolean;
 }
 
+/** Um agente citado por id, nome e @usuário, como em `agentes_desconectados` do envio. */
+export type AgentRef = Pick<Agent, "id" | "nome" | "usuario">;
+
 /** Um administrador do workspace, a quem quem não administra pede para conectar. */
 export interface AgentAdmin {
   id: string;
@@ -61,4 +64,20 @@ export function applyAgentUpdate(list: AgentList, update: AgentUpdate): AgentLis
       agent.id === update.id ? { ...agent, nome: update.nome, usuario: update.usuario, conectado: update.conectado } : agent,
     ),
   };
+}
+
+const OPERATION = "Fale com quem opera a instalação para conectar um agente.";
+const orList = new Intl.ListFormat("pt-BR", { type: "disjunction" });
+
+/**
+ * O aviso ao lado da mensagem que mencionou um agente desconectado, só para quem enviou (LLD, "Agentes no cliente"):
+ * pede aos administradores pelo nome, sem quem enviou; sem administrador no workspace, fala na operação; com quem
+ * enviou como único administrador, ou sem a lista, diz só que o agente não está conectado, para não indicar ninguém errado.
+ */
+export function disconnectedNoticeText(agentName: string, list: AgentList | null | undefined, memberId: string | undefined): string {
+  const first = `O ${agentName} não está conectado.`;
+  if (!list) return first;
+  if (list.administradores.length === 0) return `${first} ${OPERATION}`;
+  const others = list.administradores.filter((admin) => admin.id !== memberId).map((admin) => admin.nome);
+  return others.length === 0 ? first : `${first} Peça a ${orList.format(others)}.`;
 }

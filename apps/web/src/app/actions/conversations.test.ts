@@ -14,6 +14,7 @@ const form = (fields: Record<string, string>) => {
   return data;
 };
 const sent = { id: "m1", texto: "oi" };
+const RELATORIO = { id: "b-relatorio", nome: "Relatório", usuario: "relatorio" };
 
 describe("sendMessageAction", () => {
   beforeEach(() => {
@@ -23,8 +24,18 @@ describe("sendMessageAction", () => {
 
   it("envia só o texto quando não há citação", async () => {
     const result = await sendMessageAction("c1", { status: "idle" }, form({ texto: "  oi  " }));
-    expect(result).toEqual({ status: "sent", message: sent });
+    expect(result).toEqual({ status: "sent", message: sent, agentesDesconectados: [] });
     expect(api).toHaveBeenCalledWith("/v1/conversas/c1/mensagens", { method: "POST", body: { texto: "oi" } });
+  });
+
+  it("envio devolve os agentes desconectados, sem levar as listas na mensagem", async () => {
+    api.mockResolvedValue({
+      kind: "ok",
+      status: 201,
+      data: { ...sent, pedidos: [{ id: "r1", agente: { id: "b1", nome: "Assistente", usuario: "assistente", catalogo_id: "assistente" } }], agentes_desconectados: [RELATORIO] } as never,
+    });
+    const result = await sendMessageAction("c1", { status: "idle" }, form({ texto: "@relatorio oi" }));
+    expect(result).toEqual({ status: "sent", message: sent, agentesDesconectados: [RELATORIO] });
   });
 
   it("leva o citacao_id quando a mensagem cita outra", async () => {

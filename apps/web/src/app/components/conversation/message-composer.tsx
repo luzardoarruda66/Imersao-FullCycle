@@ -6,23 +6,24 @@ import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState } f
 import { unstable_rethrow } from "next/navigation";
 import useSWR from "swr";
 import { sendMessageAction, type SendMessageState } from "@/app/actions/conversations";
+import { useCachedAgentList } from "@/app/components/agent/agent-list";
 import { MentionList, mentionOptionId } from "@/app/components/conversation/mention-list";
 import { IconButton } from "@/app/components/ui/icon-button";
 import { cn } from "@/app/utils/cn";
 import { StatusEmoji } from "@/app/components/ui/status-emoji";
 import { useMember } from "@/lib/live-profiles";
 import { excerptOf, SEND_FAILED } from "@/lib/messages";
-import { activeMention, insertMention, matchesTerm } from "@/lib/mentions";
-import type { PersonSummary } from "@/lib/people";
+import type { AgentRef } from "@/lib/agents";
+import { activeMention, insertMention, matchesTerm, mentionChoices, type MentionOption } from "@/lib/mentions";
 import { MESSAGE_OVER_LIMIT, MESSAGE_TEXT_MAX } from "@/lib/schemas";
 
 const IDLE: SendMessageState = { status: "idle" };
 
-/** Os participantes que a pessoa pode mencionar, pela rota do BFF; a leitura anterior é cancelada a cada digitação. */
-async function fetchMentionable(url: string, signal: AbortSignal): Promise<PersonSummary[]> {
+/** Os participantes e agentes que a pessoa pode mencionar, pela rota do BFF; a leitura anterior é cancelada a cada digitação. */
+async function fetchMentionable(url: string, signal: AbortSignal): Promise<MentionOption[]> {
   const response = await fetch(url, { signal });
   if (!response.ok) throw new Error("A busca falhou.");
-  return ((await response.json()) as { pessoas: PersonSummary[] }).pessoas;
+  return ((await response.json()) as { pessoas: MentionOption[] }).pessoas;
 }
 
 function QuotingLabel({ author }: { author: ChatMessage["autor"] }) {
@@ -39,7 +40,8 @@ function QuotingLabel({ author }: { author: ChatMessage["autor"] }) {
  * Campo de envio (component `MessageComposer`): Enter envia, Shift+Enter quebra a linha, limite de 4.000 caracteres.
  * Se o envio falha, o texto fica no campo para tentar de novo sem digitar tudo, com o mesmo identificador de envio:
  * se a primeira tentativa chegou a gravar, a API não duplica a mensagem. Digitar `@` abre a lista dos
- * participantes da conversa (setas, Enter ou Tab escolhem, Esc fecha); com a lista aberta e com resultado, Enter
+ * participantes da conversa e dos agentes conectados, ajustada pela lista de agentes do SWR quando chega
+ * `agente_atualizado`, sem nova busca (setas, Enter ou Tab escolhem, Esc fecha); com a lista aberta e com resultado, Enter
  * escolhe em vez de enviar. Com uma citação, mostra "Citando <nome>" sobre o campo (Esc ou o botão cancelam) e leva o
  * `citacao_id` no envio.
  */
@@ -53,7 +55,8 @@ export function MessageComposer({
 }: {
   conversationId: string;
   placeholder: string;
-  onSent: (message: ChatMessage) => void;
+  /** A mensagem gravada e os agentes mencionados que não estão conectados (para o aviso abaixo dela). */
+  onSent: (message: ChatMessage, disconnectedAgents: AgentRef[]) => void;
   /** A mensagem que a próxima vai citar; aparece sobre o campo e vai no envio como `citacao_id`. */
   quote?: ChatMessage | null;
   onCancelQuote?: () => void;
@@ -87,7 +90,7 @@ export function MessageComposer({
       if (result.status === "sent") {
         attempt.current = null;
         setText("");
-        onSent(result.message);
+        onSent(result.message, result.agentesDesconectados);
       }
       return result;
     },
@@ -113,7 +116,9 @@ export function MessageComposer({
   const inflight = useRef<AbortController | null>(null);
   // Enquanto a busca do termo atual não volta, a lista mostra a anterior só com quem ainda casa: sem isso, um Enter
   // rápido mencionaria uma pessoa que não tem a ver com o que foi digitado.
-  const choices = !listOpen || !found ? [] : found.term === open.term ? found.people : found.people.filter((p) => matchesTerm(p, open.term));
+  const agents = useCachedAgentList();
+  const answered = !listOpen || !found ? [] : found.term === open.term ? found.people : found.people.filter((p) => matchesTerm(p, open.term));
+  const choices = listOpen && found ? mentionChoices(answered, agents, open.term) : answered;
   const active = Math.min(activeIndex, Math.max(choices.length - 1, 0));
   const activeId = choices[active] ? mentionOptionId(listId, choices[active]) : undefined;
 
@@ -130,7 +135,7 @@ export function MessageComposer({
     pendingCaret.current = null;
   }, [text]);
 
-  function choose(person: PersonSummary) {
+  function choose(person: MentionOption) {
     if (!open) return;
     const next = insertMention(text, open, person.usuario);
     pendingCaret.current = next.caret;

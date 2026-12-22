@@ -20,6 +20,15 @@ export function useOnSessionEnded(): (failure: unknown) => void {
   );
 }
 
+/**
+ * A lista de agentes como está no cache do SWR, sem leitura própria: quem a lê aqui (a lista de `@`, o aviso de agente
+ * desconectado) acompanha o que a lateral carregou e o que o `agente_atualizado` mudou. Sem a lista, `null`.
+ */
+export function useCachedAgentList(): AgentList | null {
+  const { data } = useSWR<AgentList | null>(AGENTS_KEY, null);
+  return data ?? null;
+}
+
 /** A leitura da lista pelo BFF (`GET /api/agentes`). */
 export async function fetchAgents(): Promise<AgentList> {
   const response = await fetch("/api/agentes");

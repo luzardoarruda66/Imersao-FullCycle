@@ -325,7 +325,7 @@ describe("ConversationPane: citação", () => {
   it("Citar mostra o contexto sobre o campo, o envio leva o citacao_id e a citação some depois de enviar", async () => {
     const user = userEvent.setup();
     const sentMessage = at(2, { citacao: quoteOf("m1"), texto: "resposta" });
-    sendAction.mockResolvedValue({ status: "sent", message: sentMessage });
+    sendAction.mockResolvedValue({ status: "sent", agentesDesconectados: [], message: sentMessage });
     render(pane([at(1)]));
     await user.click(screen.getByRole("button", { name: "Citar" }));
     expect(screen.getByRole("group", { name: "Citação" })).toHaveTextContent("Citando Ana");
@@ -455,6 +455,27 @@ describe("ConversationPane", () => {
       expect(screen.getByText("primeira")).toBeInTheDocument();
       expect(screen.getByText("pelo tempo real")).toBeInTheDocument();
       expect(screen.getByText("do servidor")).toBeInTheDocument();
+    });
+
+    it("o aviso de agente desconectado aparece só abaixo da mensagem enviada", async () => {
+      const sent = message("m2", "@relatorio oi", "c1", "2026-11-24T10:05:00.000Z");
+      vi.mocked(sendMessageAction).mockResolvedValue({
+        status: "sent",
+        message: sent,
+        agentesDesconectados: [{ id: "b-relatorio", nome: "Relatório", usuario: "relatorio" }],
+      });
+      const user = userEvent.setup();
+      render(pane([message("m1", "primeira")]));
+      await user.type(screen.getByRole("textbox", { name: "Mensagem para #geral" }), "@relatorio oi{Enter}");
+      const notice = await screen.findByText(/O Relatório não está conectado\./);
+      expect(notice).toHaveAttribute("role", "status");
+      const items = screen.getAllByRole("listitem");
+      expect(within(items.at(-1)!).getByText("@relatorio oi")).toBeInTheDocument();
+      expect(within(items.at(-1)!).getByRole("status")).toBe(notice);
+      expect(within(items[0]!).queryByRole("status")).not.toBeInTheDocument();
+      // A mesma mensagem chegando pelo tempo real não apaga nem repete o aviso.
+      act(() => handlers.mensagem_criada!(created(sent)));
+      expect(screen.getAllByText(/O Relatório não está conectado\./)).toHaveLength(1);
     });
 
     it("cancela as inscrições ao sair da conversa", () => {
@@ -591,7 +612,7 @@ describe("ConversationPane", () => {
     it("depois de enviar a mensagem, o próximo digitando não espera o intervalo", async () => {
       const now = 1_000_000;
       const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
-      vi.mocked(sendMessageAction).mockResolvedValue({ status: "sent", message: message("m2", "oi", "c1", "2026-11-24T10:05:00.000Z") });
+      vi.mocked(sendMessageAction).mockResolvedValue({ status: "sent", agentesDesconectados: [], message: message("m2", "oi", "c1", "2026-11-24T10:05:00.000Z") });
       const user = userEvent.setup();
       render(pane([message("m1", "primeira")]));
       const field = screen.getByRole("textbox", { name: "Mensagem para #geral" });

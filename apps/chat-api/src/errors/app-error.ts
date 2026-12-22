@@ -21,6 +21,8 @@ export const ERROR_CODES = [
   'mensagem_apagada',
   'notificacao_inexistente',
   'credencial_invalida',
+  'somente_administrador',
+  'agente_inexistente',
   'erro_interno',
 ] as const;
 

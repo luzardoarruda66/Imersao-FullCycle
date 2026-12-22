@@ -157,6 +157,15 @@ describe('chat-events', () => {
     expect(isLiveOnly('presenca_alterada')).toBe(true);
   });
 
+  it('agente_atualizado é guardado para a reposição e valida a carga', () => {
+    const dados = { id: 'b1', nome: 'Assistente', usuario: 'assistente', conectado: true };
+    expect(chatEventDraftSchema.safeParse({ tipo: 'agente_atualizado', dados }).success).toBe(true);
+    expect(chatEventSchema.safeParse({ id: 'e-1-0', momento: '2026-12-22T00:00:00.000Z', tipo: 'agente_atualizado', dados }).success).toBe(true);
+    expect(chatEventDraftSchema.safeParse({ tipo: 'agente_atualizado', dados: { ...dados, conectado: 'sim' } }).success).toBe(false);
+    expect(chatEventDraftSchema.safeParse({ tipo: 'agente_atualizado', dados: { id: 'b1', nome: 'Assistente', usuario: 'assistente' } }).success).toBe(false);
+    expect(isLiveOnly('agente_atualizado')).toBe(false);
+  });
+
   it('valida as contagens', () => {
     expect(readCountsSchema.parse({ nao_lidas: 2, mencoes: 0 })).toEqual({ nao_lidas: 2, mencoes: 0 });
     expect(readCountsSchema.safeParse({ nao_lidas: 2.5, mencoes: 0 }).success).toBe(false);

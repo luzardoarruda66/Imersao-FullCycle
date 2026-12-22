@@ -414,6 +414,146 @@
         ]
       }
     },
+    "/v1/agentes": {
+      "get": {
+        "operationId": "AgentsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Os agentes do catálogo e os administradores, cada lista por nome",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "agentes",
+                    "administradores"
+                  ],
+                  "properties": {
+                    "agentes": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Agente"
+                      }
+                    },
+                    "administradores": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Administrador"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sessao_invalida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Listar os agentes do catálogo e os administradores",
+        "tags": [
+          "agentes"
+        ]
+      }
+    },
+    "/v1/agentes/{id}/conexao": {
+      "put": {
+        "operationId": "AgentsController_setConnection",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "conectado"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "conectado": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "O agente no estado pedido (também quando já estava nele)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agente"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "dados_invalidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sessao_invalida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "somente_administrador",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "agente_inexistente (id que não existe, não é UUID, é de um membro ou de um agente fora do catálogo)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Conectar ou desconectar um agente (só administrador)",
+        "tags": [
+          "agentes"
+        ]
+      }
+    },
     "/v1/conversas": {
       "get": {
         "operationId": "ConversationsController_list",
@@ -1081,6 +1221,8 @@
           "mensagem_apagada",
           "notificacao_inexistente",
           "credencial_invalida",
+          "somente_administrador",
+          "agente_inexistente",
           "erro_interno"
         ]
       },
@@ -1182,6 +1324,68 @@
             ]
           },
           "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "presenca": {
+            "type": "string",
+            "enum": [
+              "online",
+              "ausente"
+            ]
+          }
+        }
+      },
+      "Agente": {
+        "type": "object",
+        "required": [
+          "id",
+          "nome",
+          "usuario",
+          "descricao",
+          "conectado"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "O id da linha do bot"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "usuario": {
+            "type": "string"
+          },
+          "descricao": {
+            "type": "string"
+          },
+          "conectado": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Administrador": {
+        "type": "object",
+        "required": [
+          "id",
+          "nome",
+          "usuario",
+          "cargo",
+          "presenca"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "usuario": {
+            "type": "string"
+          },
+          "cargo": {
             "type": "string",
             "nullable": true
           },

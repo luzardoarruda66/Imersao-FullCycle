@@ -1,10 +1,11 @@
 "use client";
 
-import { Hash, Lock, Plus, SquarePen } from "lucide-react";
+import { Hash, Lock, SquarePen } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import useSWR from "swr";
+import { SidebarAgents } from "@/app/components/agent/sidebar-agents";
 import { CreateChannelDialog } from "@/app/components/conversation/create-channel-dialog";
 import { PeopleSearchDialog } from "@/app/components/conversation/people-search-dialog";
 import { ConnectionIndicator } from "@/app/components/realtime/connection-indicator";
@@ -13,13 +14,14 @@ import { CountBadge } from "@/app/components/ui/count-badge";
 import { PresenceAvatar } from "@/app/components/ui/presence-dot";
 import { StatusEmoji } from "@/app/components/ui/status-emoji";
 import { cn } from "@/app/utils/cn";
+import type { AgentList } from "@/lib/agents";
 import { conversationPath, type ConversationList, type ConversationListItem } from "@/lib/conversations";
 import { useMember } from "@/lib/live-profiles";
 import { isReadingConversation } from "@/lib/open-conversation";
 import { getRealtimeClient } from "@/lib/realtime/realtime";
 import { badgeSuffix, setCounts } from "@/lib/unread";
-
-const ROW = "flex h-7 w-full items-center gap-2 rounded-item px-2 text-body transition-colors duration-100";
+import { SidebarAction } from "./sidebar-action";
+import { SIDEBAR_ROW as ROW, SidebarSection as Section } from "./sidebar-section";
 
 function ConversationLink({ conversation }: { conversation: ConversationListItem }) {
   const active = usePathname() === conversationPath(conversation.id);
@@ -50,29 +52,6 @@ function ConversationLink({ conversation }: { conversation: ConversationListItem
       <CountBadge count={conversation.mencoes} tone="mention" />
       <CountBadge count={conversation.nao_lidas} />
     </Link>
-  );
-}
-
-function ActionRow({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className={cn(ROW, "text-sidebar-fg hover:bg-sidebar-hover")}>
-      <span aria-hidden className="flex size-4 items-center justify-center rounded-control bg-sidebar-field">
-        <Plus size={12} />
-      </span>
-      {label}
-    </button>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  const id = `secao-${title.toLowerCase().replace(/\s+/g, "-")}`;
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-0.5">
-      <h2 id={id} className="px-2 py-1 text-small font-bold text-sidebar-fg">
-        {title}
-      </h2>
-      <ul className="flex flex-col gap-0.5">{children}</ul>
-    </section>
   );
 }
 
@@ -116,8 +95,21 @@ function useConversationList(initial: ConversationList | null) {
   return data ?? null;
 }
 
-/** Lateral da casca (component `Sidebar`): canais públicos e privados, conversas diretas e as ações de criar e de buscar pessoas. */
-export function Sidebar({ list: serverList }: { list: ConversationList | null }) {
+/**
+ * Lateral da casca (component `Sidebar`): canais públicos e privados, conversas diretas, os agentes e as ações de
+ * criar e de buscar pessoas. `administrador` é o papel da sessão, usado só quando a lista de agentes não veio.
+ */
+export function Sidebar({
+  list: serverList,
+  agents,
+  memberId,
+  administrador,
+}: {
+  list: ConversationList | null;
+  agents: AgentList | null;
+  memberId: string;
+  administrador: boolean;
+}) {
   const list = useConversationList(serverList);
   const pathname = usePathname();
   const router = useRouter();
@@ -165,7 +157,7 @@ export function Sidebar({ list: serverList }: { list: ConversationList | null })
                 </li>
               ))}
               <li>
-                <ActionRow label="Adicionar canal" onClick={() => setCreateOpen(true)} />
+                <SidebarAction mode="add_channel" opensDialog onClick={() => setCreateOpen(true)} />
               </li>
             </Section>
             <Section title="Conversas diretas">
@@ -175,11 +167,12 @@ export function Sidebar({ list: serverList }: { list: ConversationList | null })
                 </li>
               ))}
               <li>
-                <ActionRow label="Nova conversa" onClick={() => setDirectOpen(true)} />
+                <SidebarAction mode="new_dm" opensDialog onClick={() => setDirectOpen(true)} />
               </li>
             </Section>
           </>
         )}
+        <SidebarAgents initial={agents} memberId={memberId} sessionAdmin={administrador} />
       </nav>
       <ConnectionIndicator />
       <CreateChannelDialog open={createOpen} onOpenChange={setCreateOpen} />

@@ -59,6 +59,28 @@ export function buildOpenApiDocument(app: INestApplication) {
         presenca: { type: 'string', enum: ['online', 'ausente'] },
       },
     },
+    Agente: {
+      type: 'object',
+      required: ['id', 'nome', 'usuario', 'descricao', 'conectado'],
+      properties: {
+        id: { type: 'string', format: 'uuid', description: 'O id da linha do bot' },
+        nome: { type: 'string' },
+        usuario: { type: 'string' },
+        descricao: { type: 'string' },
+        conectado: { type: 'boolean' },
+      },
+    },
+    Administrador: {
+      type: 'object',
+      required: ['id', 'nome', 'usuario', 'cargo', 'presenca'],
+      properties: {
+        id: { type: 'string', format: 'uuid' },
+        nome: { type: 'string' },
+        usuario: { type: 'string' },
+        cargo: { type: 'string', nullable: true },
+        presenca: { type: 'string', enum: ['online', 'ausente'] },
+      },
+    },
     MembroComPerfil: {
       allOf: [
         { $ref: '#/components/schemas/Membro' },
@@ -149,5 +171,30 @@ export function buildOpenApiDocument(app: INestApplication) {
       },
     },
   });
+  set('/v1/agentes', 'get', {
+    200: {
+      description: 'Os agentes do catálogo e os administradores, cada lista por nome',
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            required: ['agentes', 'administradores'],
+            properties: {
+              agentes: { type: 'array', items: { $ref: '#/components/schemas/Agente' } },
+              administradores: { type: 'array', items: { $ref: '#/components/schemas/Administrador' } },
+            },
+          },
+        },
+      },
+    },
+    401: error('sessao_invalida'),
+  });
+  set('/v1/agentes/{id}/conexao', 'put', {
+    200: { description: 'O agente no estado pedido (também quando já estava nele)', content: { 'application/json': { schema: { $ref: '#/components/schemas/Agente' } } } },
+    400: error('dados_invalidos'),
+    401: error('sessao_invalida'),
+    403: error('somente_administrador'),
+    404: error('agente_inexistente (id que não existe, não é UUID, é de um membro ou de um agente fora do catálogo)'),
+  }, { type: 'object', required: ['conectado'], additionalProperties: false, properties: { conectado: { type: 'boolean' } } });
   return document;
 }

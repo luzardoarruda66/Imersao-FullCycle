@@ -9,6 +9,7 @@ import type { PersonProfile as Profile } from "@/lib/people";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 vi.mock("@/app/actions/conversations", () => ({ openDirectAction: vi.fn(), createChannelAction: vi.fn() }));
+vi.mock("@/app/actions/agents", () => ({ setAgentConnectionAction: vi.fn() }));
 vi.mock("@/app/actions/session", () => ({ signOutAction: vi.fn() }));
 vi.mock("@/app/actions/profile", () => ({ updateProfileAction: vi.fn() }));
 vi.mock("@/app/actions/password", () => ({ changePasswordAction: vi.fn() }));
@@ -47,7 +48,7 @@ describe("perfil_atualizado na tela", () => {
     const direct = { id: "c1", tipo: "direta" as const, nome: "Ana", pessoa_id: "p1", emoji: null, presenca: "online" as const, nao_lidas: 0, mencoes: 0 };
     render(
       <>
-        <Sidebar list={{ canais_publicos: [], canais_privados: [], diretas: [direct] }} />
+        <Sidebar list={{ canais_publicos: [], canais_privados: [], diretas: [direct] }} agents={null} memberId="p9" administrador={false} />
         <PersonProfile person={{ ...BEFORE, presenca: "online" }} isSelf />
         <UserMenu profile={{ ...BEFORE, presenca: "online" }} />
       </>,

@@ -137,6 +137,11 @@ export const eventDataSchemas = {
   }),
   /** Alguém ficou disponível ou ausente. Só ao vivo: repor presença velha seria mentira, e o cliente relê ao reconectar. */
   presenca_alterada: z.object({ id: z.string().min(1), presenca: presenceSchema }),
+  /**
+   * Um agente foi conectado ou desconectado (pelo administrador, ou porque saiu do catálogo). Vai para todos os
+   * membros e entra na reposição. `id` é o da linha do bot.
+   */
+  agente_atualizado: z.object({ id: z.string().min(1), nome: z.string(), usuario: z.string().min(1), conectado: z.boolean() }),
 } as const;
 
 export type EventType = keyof typeof eventDataSchemas;
@@ -163,6 +168,7 @@ export const chatEventSchema = z.discriminatedUnion('tipo', [
   z.object({ ...envelopeBase, tipo: z.literal('notificacao_atualizada'), dados: eventDataSchemas.notificacao_atualizada }),
   z.object({ ...envelopeBase, tipo: z.literal('notificacao_removida'), dados: eventDataSchemas.notificacao_removida }),
   z.object({ ...envelopeBase, tipo: z.literal('notificacoes_lidas'), dados: eventDataSchemas.notificacoes_lidas }),
+  z.object({ ...envelopeBase, tipo: z.literal('agente_atualizado'), dados: eventDataSchemas.agente_atualizado }),
 ]);
 export type ChatEvent = z.infer<typeof chatEventSchema>;
 
@@ -181,6 +187,7 @@ export const chatEventDraftSchema = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('notificacao_atualizada'), dados: eventDataSchemas.notificacao_atualizada }),
   z.object({ tipo: z.literal('notificacao_removida'), dados: eventDataSchemas.notificacao_removida }),
   z.object({ tipo: z.literal('notificacoes_lidas'), dados: eventDataSchemas.notificacoes_lidas }),
+  z.object({ tipo: z.literal('agente_atualizado'), dados: eventDataSchemas.agente_atualizado }),
 ]);
 export type ChatEventDraft = z.infer<typeof chatEventDraftSchema>;
 

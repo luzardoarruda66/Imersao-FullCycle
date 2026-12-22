@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AccountsModule } from '../accounts/accounts.module.js';
+import { AgentsModule } from '../agents/agents.module.js';
 import { ConversationParticipantEntity } from '../database/entities/conversation-participant.entity.js';
 import { ConversationEntity } from '../database/entities/conversation.entity.js';
 import { MentionEntity } from '../database/entities/mention.entity.js';
@@ -25,6 +26,7 @@ import { TypingService } from './typing.service.js';
     RealtimeModule,
     PresenceModule,
     NotificationsModule,
+    AgentsModule,
   ],
   controllers: [ConversationsController, MembersController],
   providers: [ConversationAccessService, ConversationEvents, ConversationsService, MentionsService, MessagesService, TypingService],

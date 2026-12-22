@@ -8,18 +8,28 @@ import { UUID } from '../common/uuid.js';
 import { EDIT_WINDOW_MS, MESSAGES_PER_PAGE } from '../config/values.js';
 import { MentionEntity } from '../database/entities/mention.entity.js';
 import { MessageEntity } from '../database/entities/message.entity.js';
+import { MEMBER_TYPE } from '../database/entities/person.entity.js';
 import { AppError } from '../errors/app-error.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { ConversationAccessService } from './conversation-access.service.js';
 import { ConversationEvents } from './conversation-events.service.js';
 import { excerptOf } from './excerpt.js';
-import { MentionsService, type MentionRef } from './mentions.service.js';
+import { AgentRequestsService, type BotRef, type OpenedRequest } from '../agents/agent-requests.service.js';
+import { MentionsService, type DisconnectedAgentRef, type MentionRef } from './mentions.service.js';
 
 export interface MessagePage {
   mensagens: ChatMessage[];
   /** Há mensagens anteriores às devolvidas. */
   tem_mais: boolean;
 }
+
+/**
+ * A resposta do envio: a mensagem, com os pedidos abertos aos bots conectados mencionados e os bots do catálogo
+ * desconectados mencionados, cada lista na ordem do texto. No reenvio, as duas vêm vazias.
+ */
+export type SentMessage = ChatMessage & { pedidos: OpenedRequest[]; agentes_desconectados: DisconnectedAgentRef[] };
+
+const resent = (message: ChatMessage): SentMessage => ({ ...message, pedidos: [], agentes_desconectados: [] });
 
 const messageNotFound = () => new AppError('mensagem_inexistente', 404, 'Mensagem não encontrada.');
 
@@ -34,6 +44,7 @@ export class MessagesService {
     private readonly events: ConversationEvents,
     private readonly mentions: MentionsService,
     private readonly notifications: NotificationsService,
+    private readonly agentRequests: AgentRequestsService,
     private readonly clock: Clock,
   ) {}
 
@@ -70,17 +81,21 @@ export class MessagesService {
    * cada mencionado, na mesma transação e num único comando (incremento no próprio `UPDATE`, sem ler antes). O evento
    * sai só depois do commit (ADR 0025). Um `sendId` que o autor já usou devolve a mensagem gravada, sem gravar,
    * contar nem publicar de novo.
+   *
+   * O bot conectado mencionado ganha a linha de menção e um pedido aberto, sem contador nem notificação. As linhas
+   * desses bots são relidas com trava compartilhada na transação: uma desconexão que chegue agora espera o commit e
+   * alcança o pedido novo, e o bot desconectado no meio do caminho vai para `agentes_desconectados`.
    */
-  async send(conversationId: string, authorId: string, text: string, quoteId?: string, sendId?: string): Promise<ChatMessage> {
+  async send(conversationId: string, authorId: string, text: string, quoteId?: string, sendId?: string): Promise<SentMessage> {
     const conversation = await this.access.requireAccess(conversationId, authorId);
     // Antes das conferências do envio: o reenvio vale mesmo que, depois da primeira gravação, a citada tenha sido apagada.
     const sent = sendId === undefined ? null : await this.sentWith(conversation.id, authorId, sendId);
-    if (sent) return sent;
+    if (sent) return resent(sent);
     const everyone = await this.access.participantIds(conversation);
     // Ordem fixa: duas transações que somam nas mesmas linhas as travam na mesma ordem, sem impasse.
     const others = everyone.filter((id) => id !== authorId).sort();
-    const mentioned = await this.mentions.resolve(everyone, authorId, text);
-    const mentionedIds = new Set(mentioned.map((mention) => mention.id));
+    const resolved = await this.mentions.resolve(everyone, authorId, text);
+    const mentionedIds = new Set(resolved.members.map((mention) => mention.id));
     const id = uuidv7();
     const createdAt = new Date();
 
@@ -102,9 +117,14 @@ export class MessagesService {
         .returning(['id'])
         .execute();
       if ((inserted.raw as unknown[]).length === 0) return null;
+      const { bots, disconnected } = await this.lockConnectedBots(manager, resolved.bots, resolved.disconnected);
+      const botIds = new Set(bots.map((bot) => bot.id));
+      // Na ordem do texto, membros e bots juntos; sai o bot que não está mais conectado.
+      const mentioned = resolved.mentions.filter((mention) => !mention.bot || botIds.has(mention.id));
       if (mentioned.length > 0) {
         await manager.insert(MentionEntity, mentioned.map((mention) => ({ messageId: id, personId: mention.id, createdAt })));
       }
+      const pedidos = await this.agentRequests.openForMessage(manager, { messageId: id, conversationId: conversation.id, requesterId: authorId, createdAt, bots });
       const notificationIds = await this.notifications.createForMessage(manager, {
         messageId: id,
         createdAt,
@@ -141,15 +161,37 @@ export class MessagesService {
         author_emoji: author!.status_emoji,
         ...quoteColumns(quote),
       }, mentioned);
-      return { message, counts, notificationIds };
+      return { message, counts, notificationIds, pedidos, disconnected };
     });
-    if (!stored) return (await this.sentWith(conversation.id, authorId, sendId!))!;
-    const { message, counts, notificationIds } = stored;
+    if (!stored) return resent((await this.sentWith(conversation.id, authorId, sendId!))!);
+    const { message, counts, notificationIds, pedidos, disconnected } = stored;
 
     // A publicação nunca derruba o envio: o dado já está gravado.
     await this.events.messageCreated(conversation, message, [...new Set([...everyone, authorId])], (personId) => counts.get(personId) ?? { nao_lidas: 0, mencoes: 0 });
     await this.notifications.publishItems('notificacao_criada', notificationIds);
-    return message;
+    return { ...message, pedidos, agentes_desconectados: disconnected };
+  }
+
+  /**
+   * Relê com `FOR SHARE` os bots conectados que o texto menciona, em ordem de id. O que deixou de estar conectado
+   * desde a resolução passa a desconectado, e o que saiu do catálogo fica como texto. A ordem do texto se mantém.
+   */
+  private async lockConnectedBots(
+    manager: EntityManager,
+    bots: BotRef[],
+    disconnected: DisconnectedAgentRef[],
+  ): Promise<{ bots: BotRef[]; disconnected: DisconnectedAgentRef[] }> {
+    if (bots.length === 0) return { bots, disconnected };
+    const rows = await manager.query<{ id: string; connected: boolean; out_of_catalog: boolean }[]>(
+      `SELECT id, connected, out_of_catalog FROM people WHERE id = ANY($1::uuid[]) ORDER BY id FOR SHARE`,
+      [bots.map((bot) => bot.id)],
+    );
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const still = bots.filter((bot) => byId.get(bot.id)?.connected && !byId.get(bot.id)?.out_of_catalog);
+    const dropped = bots
+      .filter((bot) => byId.get(bot.id) && !byId.get(bot.id)!.connected && !byId.get(bot.id)!.out_of_catalog)
+      .map(({ id, nome, usuario }) => ({ id, nome, usuario }));
+    return { bots: still, disconnected: [...disconnected, ...dropped] };
   }
 
   /**
@@ -192,8 +234,14 @@ export class MessagesService {
       }
       if (row.text === text) return null;
 
-      const mentioned = (await this.mentions.resolve(everyone, personId, text)).map((mention) => mention.id);
-      const stored = (await manager.query<{ person_id: string }[]>(`SELECT person_id FROM mentions WHERE message_id = $1`, [messageId])).map((r) => r.person_id);
+      // Só as menções de membros: a do bot gravada no envio fica, e um @ de bot acrescentado aqui é texto, sem pedido.
+      const mentioned = (await this.mentions.resolve(everyone, personId, text)).members.map((mention) => mention.id);
+      const stored = (
+        await manager.query<{ person_id: string }[]>(
+          `SELECT mn.person_id FROM mentions mn JOIN people p ON p.id = mn.person_id WHERE mn.message_id = $1 AND p.type = $2`,
+          [messageId, MEMBER_TYPE],
+        )
+      ).map((r) => r.person_id);
       const added = mentioned.filter((id) => !stored.includes(id)).sort();
       const removed = stored.filter((id) => !mentioned.includes(id)).sort();
 

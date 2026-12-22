@@ -554,6 +554,93 @@
         ]
       }
     },
+    "/v1/pedidos/{id}/recusa": {
+      "post": {
+        "operationId": "AgentRequestsController_refuse",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "motivo"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "motivo": {
+                    "type": "string",
+                    "enum": [
+                      "nao_recebido",
+                      "limite"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Pedido recusado"
+          },
+          "400": {
+            "description": "dados_invalidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sessao_invalida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "pedido_inexistente (id que não existe, não é UUID ou é de um pedido de outra pessoa)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "pedido_encerrado (já fechado, ou vencido, que a consulta grava como expirado)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Recusar o próprio pedido ao agente (o disparo não chegou ou bateu no limite)",
+        "tags": [
+          "pedidos"
+        ]
+      }
+    },
     "/v1/conversas": {
       "get": {
         "operationId": "ConversationsController_list",
@@ -797,7 +884,120 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "A mensagem gravada (com `mencoes[].bot` no bot), com os pedidos abertos e os agentes desconectados mencionados, na ordem do texto; no reenvio com um `envio_id` já usado, as duas listas vêm vazias",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "required": [
+                    "id",
+                    "pedidos",
+                    "agentes_desconectados"
+                  ],
+                  "properties": {
+                    "pedidos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "agente"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "O identificador de pedido"
+                          },
+                          "agente": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "nome",
+                              "usuario",
+                              "catalogo_id"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "description": "O id da linha do bot"
+                              },
+                              "nome": {
+                                "type": "string"
+                              },
+                              "usuario": {
+                                "type": "string"
+                              },
+                              "catalogo_id": {
+                                "type": "string",
+                                "description": "O id do agente no catálogo"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "agentes_desconectados": {
+                      "type": "array",
+                      "description": "Bots do catálogo desconectados mencionados, sem repetição; sem os fora do catálogo",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "nome",
+                          "usuario"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "O id da linha do bot"
+                          },
+                          "nome": {
+                            "type": "string"
+                          },
+                          "usuario": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "dados_invalidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sessao_invalida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "conversa_inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
           }
         },
         "summary": "Enviar uma mensagem",
@@ -830,10 +1030,58 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Os participantes (menos quem pede) e os agentes conectados do catálogo, por nome, dentro do limite da busca",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "pessoas"
+                  ],
+                  "properties": {
+                    "pessoas": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Mencionavel"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "dados_invalidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "sessao_invalida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "conversa_inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
           }
         },
-        "summary": "Os participantes da conversa que a pessoa pode mencionar, filtrados por nome ou @usuário",
+        "summary": "Os participantes e os agentes conectados que a pessoa pode mencionar, filtrados por nome ou @usuário",
         "tags": [
           "conversas"
         ]
@@ -1223,6 +1471,8 @@
           "credencial_invalida",
           "somente_administrador",
           "agente_inexistente",
+          "pedido_inexistente",
+          "pedido_encerrado",
           "erro_interno"
         ]
       },
@@ -1395,6 +1645,41 @@
               "online",
               "ausente"
             ]
+          }
+        }
+      },
+      "Mencionavel": {
+        "type": "object",
+        "required": [
+          "id",
+          "nome",
+          "usuario",
+          "tipo",
+          "cargo"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "O id da pessoa ou da linha do bot"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "usuario": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "pessoa",
+              "agente"
+            ]
+          },
+          "cargo": {
+            "type": "string",
+            "nullable": true,
+            "description": "O cargo da pessoa; sempre nulo no agente"
           }
         }
       },

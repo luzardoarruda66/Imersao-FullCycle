@@ -1,7 +1,7 @@
 import { chatMessageSchema } from 'chat-events';
 import { v7 as uuidv7 } from 'uuid';
 import { MessageEntity } from '../src/database/entities/message.entity.js';
-import { as, signUp } from './support/http.js';
+import { as, sentMessage, signUp } from './support/http.js';
 import { createTestApp, type TestApp } from './support/test-app.js';
 
 type Person = Awaited<ReturnType<typeof signUp>>;
@@ -52,11 +52,13 @@ describe('Mensagens (e2e HTTP)', () => {
       citacao: null,
       editada_em: null,
       apagada: false,
+      pedidos: [],
+      agentes_desconectados: [],
     });
     const list = await read(bia, canal);
-    expect(list.body.mensagens).toEqual([res.body]);
+    expect(list.body.mensagens).toEqual([sentMessage(res.body)]);
     // O envio e o histórico seguem o schema único do pacote, sem que ele preencha nada por conta própria.
-    expect(chatMessageSchema.parse(res.body)).toEqual(res.body);
+    expect(chatMessageSchema.parse(res.body)).toEqual(sentMessage(res.body));
     expect(chatMessageSchema.parse(list.body.mensagens[0])).toEqual(list.body.mensagens[0]);
   });
 

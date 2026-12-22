@@ -156,17 +156,17 @@ describe('Menções (e2e)', () => {
       const res = await mentionable(ana, id);
       expect(res.status).toBe(200);
       expect(res.body.pessoas).toEqual([
-        { id: bia.id, nome: 'Bia', usuario: 'bia' },
-        { id: caio.id, nome: 'Caio', usuario: 'caio' },
+        { id: bia.id, nome: 'Bia', usuario: 'bia', tipo: 'pessoa', cargo: null },
+        { id: caio.id, nome: 'Caio', usuario: 'caio', tipo: 'pessoa', cargo: null },
       ]);
     });
 
     it('no canal privado e na conversa direta, só quem participa', async () => {
       const privado = await channel(ana, 'fechado', 'privado');
       await as(t, ana.sid).post(`/v1/conversas/${privado}/participantes`, { membros_ids: [bia.id] });
-      expect((await mentionable(ana, privado)).body.pessoas).toEqual([{ id: bia.id, nome: 'Bia', usuario: 'bia' }]);
+      expect((await mentionable(ana, privado)).body.pessoas).toEqual([{ id: bia.id, nome: 'Bia', usuario: 'bia', tipo: 'pessoa', cargo: null }]);
       const direta = (await as(t, ana.sid).post('/v1/conversas/diretas', { membro_id: caio.id })).body.id as string;
-      expect((await mentionable(caio, direta)).body.pessoas).toEqual([{ id: ana.id, nome: 'Ana', usuario: 'ana' }]);
+      expect((await mentionable(caio, direta)).body.pessoas).toEqual([{ id: ana.id, nome: 'Ana', usuario: 'ana', tipo: 'pessoa', cargo: null }]);
     });
 
     it('filtra por nome ou @usuário, sem diferenciar maiúsculas e acentos, e ignora o @ inicial', async () => {
@@ -175,6 +175,35 @@ describe('Menções (e2e)', () => {
       expect((await mentionable(ana, id, 'JOAO')).body.pessoas.map((p: { usuario: string }) => p.usuario)).toEqual(['jj.silva']);
       expect((await mentionable(ana, id, '@jj')).body.pessoas.map((p: { usuario: string }) => p.usuario)).toEqual(['jj.silva']);
       expect((await mentionable(ana, id, 'zzz')).body.pessoas).toEqual([]);
+    });
+
+    it('mencionáveis trazem os agentes conectados em toda conversa, com tipo e cargo', async () => {
+      const agent = (id: string, nome: string) => ({ id, nome, usuario: id, descricao: `${nome}.` });
+      // O `@fora` entra e sai do catálogo; o `@relatorio` fica desconectado.
+      expect((await t.registerCatalog([agent('assistente', 'Assistente'), agent('relatorio', 'Relatório'), agent('fora', 'Fora')])).status).toBe(204);
+      expect((await t.registerCatalog([agent('assistente', 'Assistente'), agent('relatorio', 'Relatório')])).status).toBe(204);
+      const assistente = await t.connectAgent('assistente');
+      await t.dataSource.query(`UPDATE people SET connected = true WHERE username = 'fora'`);
+      await t.dataSource.query(`UPDATE people SET job_title = 'Gerente' WHERE id = $1`, [bia.id]);
+      const bot = { id: assistente, nome: 'Assistente', usuario: 'assistente', tipo: 'agente', cargo: null };
+      const biaItem = { id: bia.id, nome: 'Bia', usuario: 'bia', tipo: 'pessoa', cargo: 'Gerente' };
+      const caioItem = { id: caio.id, nome: 'Caio', usuario: 'caio', tipo: 'pessoa', cargo: null };
+
+      const publico = await channel(ana, 'geral', 'publico');
+      expect((await mentionable(ana, publico)).body.pessoas).toEqual([bot, biaItem, caioItem]);
+      const privado = await channel(ana, 'fechado', 'privado');
+      await as(t, ana.sid).post(`/v1/conversas/${privado}/participantes`, { membros_ids: [bia.id] });
+      expect((await mentionable(ana, privado)).body.pessoas).toEqual([bot, biaItem]);
+      const direta = (await as(t, ana.sid).post('/v1/conversas/diretas', { membro_id: caio.id })).body.id as string;
+      expect((await mentionable(caio, direta)).body.pessoas).toEqual([{ id: ana.id, nome: 'Ana', usuario: 'ana', tipo: 'pessoa', cargo: null }, bot]);
+      // A mesma busca vale para o agente.
+      expect((await mentionable(ana, publico, '@assis')).body.pessoas).toEqual([bot]);
+      expect((await mentionable(ana, publico, 'relat')).body.pessoas).toEqual([]);
+      // O mesmo limite, dividido com as pessoas.
+      for (let i = 0; i < 25; i++) await t.people.create({ email: `p${i}@empresa.com`, username: `pessoa${i}`, name: `Zé ${i}`, password: 'x' });
+      const all = (await mentionable(ana, publico)).body.pessoas as { usuario: string }[];
+      expect(all).toHaveLength(20);
+      expect(all[0]).toEqual(bot);
     });
 
     it('conversa alheia responde como inexistente e sem sessão responde 401', async () => {

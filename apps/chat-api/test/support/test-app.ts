@@ -39,6 +39,8 @@ export interface TestApp {
   connect: (options?: ConnectOptions) => Promise<ClientConnection>;
   /** Registra o catálogo de agentes como o Serviço de agentes, com o Bearer do `BOT_TOKEN` (ou o token dado). */
   registerCatalog: (agentes: CatalogEntryInput[], token?: string) => ReturnType<ReturnType<typeof request>['put']>;
+  /** Liga ou desliga a conexão do bot do @usuário dado direto no banco e devolve o id da linha do bot. */
+  connectAgent: (usuario: string, connected?: boolean) => Promise<string>;
   close: () => Promise<void>;
 }
 
@@ -153,6 +155,13 @@ export async function createTestApp({ awayWaitMs }: { awayWaitMs?: number } = {}
     connect,
     registerCatalog: (agentes, token = process.env.BOT_TOKEN!) =>
       request(app.getHttpServer()).put('/v1/bot/catalogo').set('Authorization', `Bearer ${token}`).send({ agentes }),
+    connectAgent: async (usuario, connected = true) => {
+      const [rows] = (await dataSource.query(`UPDATE people SET connected = $2 WHERE username = $1 AND type = 'bot' RETURNING id`, [usuario, connected])) as [
+        { id: string }[],
+        number,
+      ];
+      return rows[0]!.id;
+    },
     app,
     clock,
     people: app.get(PeopleService),

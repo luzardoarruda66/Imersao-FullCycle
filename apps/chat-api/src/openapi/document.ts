@@ -10,6 +10,7 @@ import {
   STATUS_TEXT_MAX,
 } from '../config/values.js';
 import { USERNAME_FORMAT } from '../accounts/username-rule.js';
+import { REFUSAL_REASONS } from '../database/entities/agent-request.entity.js';
 import { ERROR_CODES } from '../errors/app-error.js';
 
 /** Gerado depois de `setGlobalPrefix`, senão os `paths` saem sem o `/v1`. */
@@ -79,6 +80,17 @@ export function buildOpenApiDocument(app: INestApplication) {
         usuario: { type: 'string' },
         cargo: { type: 'string', nullable: true },
         presenca: { type: 'string', enum: ['online', 'ausente'] },
+      },
+    },
+    Mencionavel: {
+      type: 'object',
+      required: ['id', 'nome', 'usuario', 'tipo', 'cargo'],
+      properties: {
+        id: { type: 'string', format: 'uuid', description: 'O id da pessoa ou da linha do bot' },
+        nome: { type: 'string' },
+        usuario: { type: 'string' },
+        tipo: { type: 'string', enum: ['pessoa', 'agente'] },
+        cargo: { type: 'string', nullable: true, description: 'O cargo da pessoa; sempre nulo no agente' },
       },
     },
     MembroComPerfil: {
@@ -196,5 +208,73 @@ export function buildOpenApiDocument(app: INestApplication) {
     403: error('somente_administrador'),
     404: error('agente_inexistente (id que não existe, não é UUID, é de um membro ou de um agente fora do catálogo)'),
   }, { type: 'object', required: ['conectado'], additionalProperties: false, properties: { conectado: { type: 'boolean' } } });
+  const agentRef = {
+    id: { type: 'string', format: 'uuid', description: 'O id da linha do bot' },
+    nome: { type: 'string' },
+    usuario: { type: 'string' },
+  };
+  set('/v1/conversas/{id}/mensagens', 'post', {
+    201: {
+      description: 'A mensagem gravada (com `mencoes[].bot` no bot), com os pedidos abertos e os agentes desconectados mencionados, na ordem do texto; no reenvio com um `envio_id` já usado, as duas listas vêm vazias',
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            additionalProperties: true,
+            required: ['id', 'pedidos', 'agentes_desconectados'],
+            properties: {
+              pedidos: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  required: ['id', 'agente'],
+                  properties: {
+                    id: { type: 'string', format: 'uuid', description: 'O identificador de pedido' },
+                    agente: {
+                      type: 'object',
+                      required: ['id', 'nome', 'usuario', 'catalogo_id'],
+                      properties: { ...agentRef, catalogo_id: { type: 'string', description: 'O id do agente no catálogo' } },
+                    },
+                  },
+                },
+              },
+              agentes_desconectados: {
+                type: 'array',
+                description: 'Bots do catálogo desconectados mencionados, sem repetição; sem os fora do catálogo',
+                items: { type: 'object', required: ['id', 'nome', 'usuario'], properties: agentRef },
+              },
+            },
+          },
+        },
+      },
+    },
+    400: error('dados_invalidos'),
+    401: error('sessao_invalida'),
+    404: error('conversa_inexistente'),
+  });
+  set('/v1/conversas/{id}/mencionaveis', 'get', {
+    200: {
+      description: 'Os participantes (menos quem pede) e os agentes conectados do catálogo, por nome, dentro do limite da busca',
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            required: ['pessoas'],
+            properties: { pessoas: { type: 'array', items: { $ref: '#/components/schemas/Mencionavel' } } },
+          },
+        },
+      },
+    },
+    400: error('dados_invalidos'),
+    401: error('sessao_invalida'),
+    404: error('conversa_inexistente'),
+  });
+  set('/v1/pedidos/{id}/recusa', 'post', {
+    204: { description: 'Pedido recusado' },
+    400: error('dados_invalidos'),
+    401: error('sessao_invalida'),
+    404: error('pedido_inexistente (id que não existe, não é UUID ou é de um pedido de outra pessoa)'),
+    409: error('pedido_encerrado (já fechado, ou vencido, que a consulta grava como expirado)'),
+  }, { type: 'object', required: ['motivo'], additionalProperties: false, properties: { motivo: { type: 'string', enum: [...REFUSAL_REASONS] } } });
   return document;
 }

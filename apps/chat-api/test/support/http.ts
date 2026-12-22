@@ -20,3 +20,9 @@ export function as(t: TestApp, sid: string | undefined) {
     delete: (path: string) => withCookie(t.http().delete(path)),
   };
 }
+
+/** A mensagem da resposta do envio, sem os pedidos e os agentes desconectados que só quem enviou recebe. */
+export function sentMessage<T extends Record<string, unknown>>(body: T): Omit<T, 'pedidos' | 'agentes_desconectados'> {
+  const { pedidos: _pedidos, agentes_desconectados: _desconectados, ...message } = body;
+  return message;
+}

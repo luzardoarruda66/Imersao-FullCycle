@@ -25,6 +25,7 @@ describe('Snapshot OpenAPI', () => {
       '/v1/bot/catalogo',
       '/v1/agentes',
       '/v1/agentes/{id}/conexao',
+      '/v1/pedidos/{id}/recusa',
       '/v1/conversas',
       '/v1/conversas/canais',
       '/v1/conversas/diretas',

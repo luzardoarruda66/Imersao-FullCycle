@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEFAULT_TIME_ZONE, isTimeZone } from "./agents";
 import { STATUS_EMOJIS } from "./people";
 
 const EMAIL_MESSAGE = "Informe um e-mail válido, como nome@empresa.com.";
@@ -65,6 +66,8 @@ export const sendMessageSchema = z.object({
   citacaoId: z.preprocess((value) => (value === "" ? undefined : value), z.uuid().optional()),
   /** Identificador de envio, gerado pelo campo: o mesmo a cada nova tentativa da mesma mensagem. */
   envioId: z.preprocess((value) => (value === "" ? undefined : value), z.uuid().optional()),
+  /** O fuso do navegador, que vai aos pedidos ao agente; ausente ou inválido vira o fuso do produto. */
+  fuso: z.preprocess((value) => (typeof value === "string" && isTimeZone(value) ? value : DEFAULT_TIME_ZONE), z.string()),
 });
 
 /** O texto novo de uma mensagem editada: as mesmas regras do envio. */

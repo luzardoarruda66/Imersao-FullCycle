@@ -13,6 +13,44 @@ export interface Agent {
 /** Um agente citado por id, nome e @usuário, como em `agentes_desconectados` do envio. */
 export type AgentRef = Pick<Agent, "id" | "nome" | "usuario">;
 
+/** O fuso do produto, que vale quando o navegador não manda um fuso válido no envio. */
+export const DEFAULT_TIME_ZONE = "America/Sao_Paulo";
+
+/** O fuso é um nome IANA que o `Intl` conhece, de até 64 caracteres, como o Serviço de agentes aceita. */
+export function isTimeZone(value: string): boolean {
+  if (value.length === 0 || value.length > 64) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Por que o BFF recusou um pedido ao agente: o disparo não chegou ao Serviço de agentes ou bateu no limite por minuto. */
+export type RefusalReason = "nao_recebido" | "limite";
+
+/** Um pedido que o envio abriu e o BFF recusou, com o agente e o motivo (`pedidosRecusados` do envio). */
+export interface RefusedRequest {
+  id: string;
+  agente: AgentRef;
+  motivo: RefusalReason;
+}
+
+/** Um aviso do agente abaixo da mensagem enviada, só para quem enviou e só na tela (não é gravado e some ao recarregar). */
+export interface AgentNotice {
+  tipo: "desconectado" | RefusalReason;
+  agente: AgentRef;
+}
+
+/** Junta os agentes desconectados e os pedidos recusados de um envio nos avisos da mensagem, nessa ordem. */
+export function agentNoticesOf(disconnected: AgentRef[], refused: RefusedRequest[]): AgentNotice[] {
+  return [
+    ...disconnected.map((agente): AgentNotice => ({ tipo: "desconectado", agente })),
+    ...refused.map((request): AgentNotice => ({ tipo: request.motivo, agente: request.agente })),
+  ];
+}
+
 /** Um administrador do workspace, a quem quem não administra pede para conectar. */
 export interface AgentAdmin {
   id: string;

@@ -78,6 +78,15 @@ describe("sendMessageSchema", () => {
     const long = sendMessageSchema.safeParse({ texto: "a".repeat(4001) });
     expect(!long.success && fieldErrorsOf(long.error).texto).toMatch(/4\.000 caracteres/);
   });
+
+  it("leva o fuso do navegador e troca o ausente ou inválido pelo fuso do produto", () => {
+    const parse = (fuso?: string) => {
+      const result = sendMessageSchema.safeParse({ texto: "oi", fuso });
+      return result.success && result.data.fuso;
+    };
+    expect(parse("America/Recife")).toBe("America/Recife");
+    for (const fuso of [undefined, "", "Marte/Olimpo", "a".repeat(65)]) expect(parse(fuso)).toBe("America/Sao_Paulo");
+  });
 });
 
 describe("inviteSchema e openDirectSchema", () => {

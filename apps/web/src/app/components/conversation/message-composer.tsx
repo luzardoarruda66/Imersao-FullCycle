@@ -13,7 +13,7 @@ import { cn } from "@/app/utils/cn";
 import { StatusEmoji } from "@/app/components/ui/status-emoji";
 import { useMember } from "@/lib/live-profiles";
 import { excerptOf, SEND_FAILED } from "@/lib/messages";
-import type { AgentRef } from "@/lib/agents";
+import { agentNoticesOf, type AgentNotice } from "@/lib/agents";
 import { activeMention, insertMention, matchesTerm, mentionChoices, type MentionOption } from "@/lib/mentions";
 import { MESSAGE_OVER_LIMIT, MESSAGE_TEXT_MAX } from "@/lib/schemas";
 
@@ -55,8 +55,8 @@ export function MessageComposer({
 }: {
   conversationId: string;
   placeholder: string;
-  /** A mensagem gravada e os agentes mencionados que não estão conectados (para o aviso abaixo dela). */
-  onSent: (message: ChatMessage, disconnectedAgents: AgentRef[]) => void;
+  /** A mensagem gravada e os avisos do agente abaixo dela: os desconectados e os pedidos recusados. */
+  onSent: (message: ChatMessage, notices: AgentNotice[]) => void;
   /** A mensagem que a próxima vai citar; aparece sobre o campo e vai no envio como `citacao_id`. */
   quote?: ChatMessage | null;
   onCancelQuote?: () => void;
@@ -79,6 +79,8 @@ export function MessageComposer({
       const message = JSON.stringify([conversationId, String(formData.get("texto")).trim(), formData.get("citacao_id")]);
       if (attempt.current?.message !== message) attempt.current = { message, sendId: crypto.randomUUID() };
       formData.set("envio_id", attempt.current.sendId);
+      // O fuso do navegador vai aos pedidos ao agente; lido no envio, e não no HTML, para não divergir do servidor.
+      formData.set("fuso", Intl.DateTimeFormat().resolvedOptions().timeZone);
       let result: SendMessageState;
       try {
         result = await sendMessageAction(conversationId, previous, formData);
@@ -90,7 +92,7 @@ export function MessageComposer({
       if (result.status === "sent") {
         attempt.current = null;
         setText("");
-        onSent(result.message, result.agentesDesconectados);
+        onSent(result.message, agentNoticesOf(result.agentesDesconectados, result.pedidosRecusados));
       }
       return result;
     },

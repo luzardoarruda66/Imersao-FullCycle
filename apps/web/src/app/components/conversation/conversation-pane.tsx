@@ -8,7 +8,7 @@ import { MessageComposer } from "@/app/components/conversation/message-composer"
 import { MessageList } from "@/app/components/conversation/message-list";
 import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
 import { TypingIndicator } from "@/app/components/conversation/typing-indicator";
-import type { AgentRef } from "@/lib/agents";
+import type { AgentNotice } from "@/lib/agents";
 import { applyDelete, applyEdit, excerptOf, mergeMessages } from "@/lib/messages";
 import { useMounted } from "@/app/utils/use-mounted";
 import { setReadingConversation } from "@/lib/open-conversation";
@@ -72,9 +72,9 @@ export function ConversationPane({
   const [editError, setEditError] = useState<string | undefined>();
   // A mensagem que a pessoa pediu para apagar e está no diálogo de confirmação, com o estado do pedido.
   const [deleting, setDeleting] = useState<{ message: ChatMessage; pending: boolean; error?: string } | null>(null);
-  // Os agentes desconectados que cada mensagem enviada daqui mencionou: o aviso abaixo dela, só para quem enviou e só
-  // na tela (não é gravado e some ao recarregar).
-  const [agentNotices, setAgentNotices] = useState<Record<string, AgentRef[]>>({});
+  // Os avisos do agente de cada mensagem enviada daqui (desconectado, não recebeu, limite): abaixo dela, só para quem
+  // enviou e só na tela (não é gravado e some ao recarregar).
+  const [agentNotices, setAgentNotices] = useState<Record<string, AgentNotice[]>>({});
   const [visible, setVisible] = useState(() => typeof document === "undefined" || document.visibilityState === "visible");
   // O servidor releu a conversa (atualização da página, reconexão): junta o que veio com o que já estava na tela.
   if (initialMessages !== seen) {
@@ -348,9 +348,9 @@ export function ConversationPane({
         placeholder={placeholder}
         quote={quote}
         onCancelQuote={() => setQuote(null)}
-        onSent={(message, disconnectedAgents) => {
+        onSent={(message, notices) => {
           setMessages((current) => mergeMessages(current, [message]));
-          if (disconnectedAgents.length > 0) setAgentNotices((current) => ({ ...current, [message.id]: disconnectedAgents }));
+          if (notices.length > 0) setAgentNotices((current) => ({ ...current, [message.id]: notices }));
           setQuote(null);
           // A mensagem enviada encerra o "digitando": o da próxima não espera o intervalo.
           lastTypingSent.current = 0;

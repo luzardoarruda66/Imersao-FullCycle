@@ -59,6 +59,9 @@ services:
       # O navegador fala com a API do chat direto pelo WebSocket (LLD, seção 8): endereço da máquina, não do contêiner.
       NEXT_PUBLIC_CHAT_WS_URL: http://localhost:3001
       COOKIE_DOMAIN: ""
+      # O BFF dispara os pedidos aos agentes pelo nome do serviço, com o mesmo token falso do `agents`.
+      AGENTS_URL: http://agents:3002
+      SERVICE_TOKEN: service-token-falso-de-desenvolvimento
     ports:
       - "3000:3000"
     depends_on:

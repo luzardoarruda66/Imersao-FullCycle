@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AccountsModule } from '../accounts/accounts.module.js';
-import { AgentsModule } from '../agents/agents.module.js';
+import { AgentRequestsModule } from '../agents/agent-requests.module.js';
 import { ConversationParticipantEntity } from '../database/entities/conversation-participant.entity.js';
 import { ConversationEntity } from '../database/entities/conversation.entity.js';
 import { MentionEntity } from '../database/entities/mention.entity.js';
@@ -10,6 +10,7 @@ import { PersonEntity } from '../database/entities/person.entity.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 import { PresenceModule } from '../presence/presence.module.js';
 import { RealtimeModule } from '../realtime/realtime.module.js';
+import { AgentDisconnectionService } from './agent-disconnection.service.js';
 import { BotRepliesController } from './bot-replies.controller.js';
 import { BotRepliesService } from './bot-replies.service.js';
 import { ConversationEvents } from './conversation-events.service.js';
@@ -28,11 +29,11 @@ import { TypingService } from './typing.service.js';
     RealtimeModule,
     PresenceModule,
     NotificationsModule,
-    AgentsModule,
+    AgentRequestsModule,
     ParticipationModule,
   ],
   controllers: [ConversationsController, MembersController, BotRepliesController],
-  providers: [BotRepliesService, ConversationEvents, ConversationsService, MentionsService, MessagesService, TypingService],
-  exports: [ParticipationModule],
+  providers: [AgentDisconnectionService, BotRepliesService, ConversationEvents, ConversationsService, MentionsService, MessagesService, TypingService],
+  exports: [ParticipationModule, AgentDisconnectionService],
 })
 export class ConversationsModule {}

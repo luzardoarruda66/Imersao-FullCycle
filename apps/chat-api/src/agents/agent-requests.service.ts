@@ -6,6 +6,7 @@ import { Clock } from '../clock.js';
 import { UUID } from '../common/uuid.js';
 import { AGENT_REQUEST_VALIDITY_MS } from '../config/values.js';
 import { AgentRequestEntity, type AgentRequestState, type RefusalReason } from '../database/entities/agent-request.entity.js';
+import type { ConversationEntity } from '../database/entities/conversation.entity.js';
 import { AppError } from '../errors/app-error.js';
 import { AgentActivityPublisher, type RespondingAgent, type StoppedRequest } from './agent-activity.publisher.js';
 
@@ -32,6 +33,9 @@ export interface CloseOutcome {
   stopped: StoppedRequest | null;
 }
 
+/** Um pedido cancelado pela desconexão do bot: com a mensagem do pedido, que o aviso cita, e o tipo da conversa. */
+export type CancelledRequest = StoppedRequest & { messageId: string; conversationType: ConversationEntity['type'] };
+
 /** O que os `UPDATE` que tiram o pedido de `aberto` devolvem: o pedido, a conversa e o bot. */
 interface StoppedRow {
   id: string;
@@ -42,6 +46,12 @@ interface StoppedRow {
 }
 
 const STOPPED_COLUMNS = `r.id, r.conversation_id, b.id AS bot_id, b.name AS bot_name, b.username AS bot_username`;
+
+interface CancelledRow extends StoppedRow {
+  message_id: string;
+  created_at: Date;
+  conversation_type: ConversationEntity['type'];
+}
 
 const toStopped = (row: StoppedRow): StoppedRequest => ({
   conversationId: row.conversation_id,
@@ -103,6 +113,44 @@ export class AgentRequestsService {
    */
   closeIn(manager: EntityManager, id: string, state: 'respondido' | 'falhou' | 'cancelado'): Promise<CloseOutcome> {
     return this.closeWith(manager, id, null, state, null);
+  }
+
+  /**
+   * Tira de `aberto`, na transação de quem desconecta, todos os pedidos dos bots dados: os vencidos viram `expirado` e
+   * os outros, `cancelado`. Quem chama já travou as linhas dos bots, então nenhum pedido novo deles entra no meio; a
+   * resposta do bot que chegar junto disputa a linha do pedido, e só uma das duas o tira de `aberto`. Os cancelados
+   * voltam em ordem de conversa, de abertura e de id, a ordem em que os avisos são gravados.
+   */
+  async endOpenOfBotsIn(manager: EntityManager, botIds: string[]): Promise<{ cancelled: CancelledRequest[]; expired: StoppedRequest[] }> {
+    if (botIds.length === 0) return { cancelled: [], expired: [] };
+    const now = new Date(this.clock.now());
+    const validFrom = new Date(now.getTime() - AGENT_REQUEST_VALIDITY_MS);
+    const expired = rowsOf<StoppedRow>(
+      await manager.query(
+        `UPDATE agent_requests r SET state = 'expirado', closed_at = $2, updated_at = $2
+           FROM people b
+          WHERE b.id = r.bot_id AND r.bot_id = ANY($1::uuid[]) AND r.state = 'aberto' AND r.created_at <= $3
+          RETURNING ${STOPPED_COLUMNS}`,
+        [botIds, now, validFrom],
+      ),
+    );
+    const cancelled = rowsOf<CancelledRow>(
+      await manager.query(
+        `UPDATE agent_requests r SET state = 'cancelado', closed_at = $2, updated_at = $2
+           FROM people b, conversations c
+          WHERE b.id = r.bot_id AND c.id = r.conversation_id AND r.bot_id = ANY($1::uuid[]) AND r.state = 'aberto' AND r.created_at > $3
+          RETURNING ${STOPPED_COLUMNS}, r.message_id, r.created_at, c.type AS conversation_type`,
+        [botIds, now, validFrom],
+      ),
+    );
+    cancelled.sort(
+      (a, b) =>
+        a.conversation_id.localeCompare(b.conversation_id) || a.created_at.getTime() - b.created_at.getTime() || a.id.localeCompare(b.id),
+    );
+    return {
+      cancelled: cancelled.map((row) => ({ ...toStopped(row), messageId: row.message_id, conversationType: row.conversation_type })),
+      expired: expired.map(toStopped),
+    };
   }
 
   /**

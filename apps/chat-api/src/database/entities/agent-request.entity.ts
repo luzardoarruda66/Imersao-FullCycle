@@ -25,6 +25,8 @@ const quoted = (values: readonly string[]) => values.map((value) => `'${value}'`
 @Check('agent_requests_closed_check', `("state" = 'aberto') = ("closed_at" IS NULL)`)
 /** Os abertos de uma conversa, do mais antigo ao mais novo: a leitura de `agentes_respondendo` e a expiração dela. */
 @Index('IDX_agent_requests_conversation_open', ['conversationId', 'createdAt'], { where: `"state" = 'aberto'` })
+/** Os abertos de um bot: a desconexão os encerra e avisa. */
+@Index('IDX_agent_requests_bot_open', ['botId', 'createdAt'], { where: `"state" = 'aberto'` })
 export class AgentRequestEntity {
   /** O identificador de pedido (ADR 0011), UUID v7 gerado na aplicação. */
   @PrimaryColumn({ type: 'uuid', primaryKeyConstraintName: 'agent_requests_pk' })

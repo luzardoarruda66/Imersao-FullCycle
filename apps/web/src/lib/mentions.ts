@@ -1,4 +1,5 @@
 import type { ChatMessage } from "chat-events";
+import type { AgentList } from "./agents";
 
 /**
  * Os caracteres de um @usuário (LLD, "Valores e configuração", "Formato do @usuário"). Quem decide o que é menção é a API
@@ -32,6 +33,47 @@ const plain = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").t
  */
 export function matchesTerm(person: { nome: string; usuario: string }, term: string): boolean {
   return plain(person.usuario).includes(plain(term)) || plain(person.nome).includes(plain(term));
+}
+
+/** Uma opção da lista de `@`, como `mencionaveis` a devolve: um participante ou um agente conectado (`cargo` nulo no agente). */
+export interface MentionOption {
+  id: string;
+  nome: string;
+  usuario: string;
+  tipo: MentionKind;
+  cargo: string | null;
+}
+
+/** Os tipos de opção da lista de `@` (LLD, "Interfaces", `mencionaveis`). */
+export const MENTION_KIND = { person: "pessoa", agent: "agente" } as const;
+export type MentionKind = (typeof MENTION_KIND)[keyof typeof MENTION_KIND];
+export const isAgentOption = (option: Pick<MentionOption, "tipo">) => option.tipo === MENTION_KIND.agent;
+
+/**
+ * Quantas opções a lista de `@` mostra, agentes e pessoas contados juntos: o mesmo teto da rota `mencionaveis` (LLD,
+ * "Valores e configuração", "Resultados da busca de pessoas").
+ */
+export const MENTION_LIST_LIMIT = 20;
+
+const byName = new Intl.Collator("pt-BR", { sensitivity: "base" });
+
+/**
+ * A lista de `@` ajustada pela lista de agentes do SWR, que o `agente_atualizado` mantém em dia: sai o agente que ficou
+ * desconectado e entra, na ordem por nome, o conectado que casa com a busca e que a resposta não trouxe, sem passar de
+ * `MENTION_LIST_LIMIT`. Sem a lista, vale a resposta como veio.
+ */
+export function mentionChoices(options: MentionOption[], agents: AgentList | null | undefined, term: string): MentionOption[] {
+  if (!agents) return options;
+  const connected = new Map(agents.agentes.map((agent) => [agent.id, agent.conectado]));
+  const choices = options.filter((option) => !isAgentOption(option) || connected.get(option.id) !== false);
+  const present = new Set(choices.map((option) => option.id));
+  for (const agent of agents.agentes) {
+    if (!agent.conectado || present.has(agent.id) || !matchesTerm(agent, term)) continue;
+    const added: MentionOption = { id: agent.id, nome: agent.nome, usuario: agent.usuario, tipo: MENTION_KIND.agent, cargo: null };
+    const at = choices.findIndex((option) => byName.compare(option.nome, agent.nome) > 0);
+    choices.splice(at === -1 ? choices.length : at, 0, added);
+  }
+  return choices.slice(0, MENTION_LIST_LIMIT);
 }
 
 /** Troca o `@` digitado pelo @usuário escolhido, com um espaço depois, e dá a nova posição do cursor. */

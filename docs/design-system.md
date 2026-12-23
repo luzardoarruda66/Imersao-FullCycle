@@ -548,7 +548,7 @@ Estes detalhes não aparecem só olhando o desenho:
 - **Tooltip:** atraso de 400 ms.
 - **CountBadge:** mostra `99+` acima de 99 e some em zero.
 - **MentionBadge:** a contagem de menções, `@N`, ao lado do `CountBadge` no item da lista; `99+` acima de 99 e some em zero (zerada até a F1-05). Fundo `mention-self-bg`.
-- **TypingIndicator:** "@usuário está digitando" (uma pessoa) ou "Há N pessoas digitando..." (mais de uma), em `small/regular` e `fg-muted`, acima do campo de mensagem. A região `aria-live` educada fica sempre no DOM, e só o texto muda.
+- **TypingIndicator:** "@usuário está digitando" (uma pessoa) ou "Há N pessoas digitando..." (mais de uma), em `small/regular` e `fg-muted`, acima do campo de mensagem. A região `aria-live` educada fica sempre no DOM, e só o texto muda. O texto do agente e quando ele aparece, some e é anunciado estão no `docs/lld.md`, "Agentes no cliente".
 - **ConnectionIndicator:** "Conectado" ou "Reconectando", com o ponto em `success` ou `warning` e o texto sempre presente (nunca só cor), no rodapé da Sidebar. A região `aria-live` educada fica vazia até a primeira conexão da página.
 - **HistoryTop:** o topo da lista de mensagens. `more` é o botão "Carregar mensagens anteriores" (a rolagem até o começo também pede a página), `loading` é o Spinner com nome "Carregando mensagens anteriores", `failed` é a falha com "Tentar de novo" e `start` é "Início da conversa".
 - **PresenceDot:** cheia é disponível; anel vazado é ausente. No UserAvatar, a bolinha recorta o fundo (`Backdrop`: `sidebar`, `raised` ou `chrome`).
@@ -589,7 +589,7 @@ import { Hash, Lock, SendHorizontal, LoaderCircle } from "lucide-react";
 
 - **Cor:** vem do contexto (`currentColor`). Nunca passe `color` com hex; mude o `text-*` do pai.
 - **Traço:** 2 em 24, proporcional ao tamanho. Não use `absoluteStrokeWidth`: o traço de 1,33 em 16 px e 1,5 em 18 px do Figma é o resultado padrão do Lucide.
-- **Tamanhos usados:** 16 (inline e botões), 18 (IconButton) e 24.
+- **Tamanhos usados:** 12 (no quadrado de 16 ou 20 px do SidebarAction e no AgentAvatar `xs`), 16 (inline e botões), 18 (IconButton), 20 (AgentAvatar `md`) e 24 (AgentAvatar `lg`).
 - **Acessibilidade:** ícone decorativo leva `aria-hidden`; ícone sozinho num botão exige rótulo (`aria-label`, ou o `label` do IconButton).
 - **Ícone novo:** use um do Lucide. Crie antes o componente `icon/<nome>` na seção Ícones do Figma, para os dois lados continuarem com o mesmo conjunto.
 - **Não use SVG solto** nem outra biblioteca de ícones.

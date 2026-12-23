@@ -73,6 +73,29 @@ describe("MessageList", () => {
     });
   });
 
+  it("mensagem do bot com avatar, marca e só Citar e Copiar", async () => {
+    const bot: ChatMessage = {
+      ...at("m1", new Date(), "Assistente", "# Resumo\n- login\n\n<img src=x onerror=alert(1)>"),
+      autor: { id: "b-assistente", nome: "Assistente", usuario: "assistente", bot: true },
+    };
+    // Mesmo que a sessão fosse a do bot, a mensagem dele não oferece Editar nem Apagar.
+    const { container } = render(
+      <MessageList messages={[bot]} intro={null} currentMemberId="b-assistente" onQuote={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} />,
+    );
+    const row = document.getElementById("mensagem-m1")!;
+    expect(row).toHaveTextContent("Assistente");
+    expect(screen.getByText("Agente")).toBeInTheDocument();
+    expect(row.querySelector("svg.lucide-bot")).not.toBeNull();
+    expect(screen.getByRole("heading", { name: "Resumo" })).toBeInTheDocument();
+    expect(screen.getByText("login").tagName).toBe("LI");
+    expect(screen.getByText("<img src=x onerror=alert(1)>")).toBeInTheDocument();
+    expect(container.querySelector("img")).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Mais ações" }));
+    const items = (await screen.findAllByRole("menuitem")).map((item) => item.textContent);
+    expect(items).toEqual(["Citar", "Copiar texto"]);
+  });
+
   it("destaca só as menções que a API reconheceu, como texto da mensagem", () => {
     const message = { ...at("m1", new Date(2026, 10, 24, 14, 10), "Ana", "Oi @bia, escreva para caio@empresa.com ou @ninguem"), mencoes: [{ id: "p2", usuario: "bia" }] };
     render(<MessageList messages={[message]} intro={null} />);

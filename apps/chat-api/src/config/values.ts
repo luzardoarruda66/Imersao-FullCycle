@@ -45,3 +45,10 @@ export const AWAY_WAIT_MS = 30_000;
 
 /** Notificações por página de Atividade (LLD, "Valores e configuração"). */
 export const NOTIFICATIONS_PER_PAGE = 50;
+
+// Agentes (LLD, "Valores e configuração").
+export const AGENT_DESCRIPTION_MAX = 500;
+/** Agentes por registro do catálogo. */
+export const CATALOG_MAX = 100;
+/** Validade do identificador de pedido: depois dela, o pedido aberto vence e qualquer transição o grava `expirado`. */
+export const AGENT_REQUEST_VALIDITY_MS = 2 * 60 * 1000;

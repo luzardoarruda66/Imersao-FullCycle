@@ -1,26 +1,26 @@
-import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page } from "@playwright/test";
-import { account, createChannel, displayName, expect, openSession, test, submitMessage } from "./fixtures";
+import {
+  account,
+  composer,
+  createChannel,
+  displayName,
+  expect,
+  expectNoViolations,
+  message,
+  open,
+  openSession,
+  submitMessage,
+  tabTo,
+  test,
+  unique,
+} from "./fixtures";
 
 // Os cenários reaproveitam as contas de `canais` e `tempo`: uma conta a mais pesa no `limite de membros para o
 // "digitando"` (LLD, "Valores e configuração"), que no canal público conta todos os membros do ambiente.
 
-/** Um nome de canal por execução: o banco de desenvolvimento guarda os canais de uma rodada para a outra. */
-const unique = (prefix: string) => `${prefix}-${Date.now().toString(36)}`;
-
-const composer = (page: Page) => page.getByRole("textbox", { name: /^Mensagem para/ });
-/** A mensagem na lista, pelo texto do corpo dela (o trecho de uma citação não conta). */
-const message = (page: Page, text: string | RegExp) =>
-  page.locator('li[id^="mensagem-"]').filter({ has: page.locator("p.text-body", { hasText: text }) });
 /** O link da conversa na lateral, pelo nome acessível: o nome e, se houver, as contagens por extenso. */
 const link = (page: Page, name: string, counts = "") =>
   page.getByRole("link", { name: new RegExp(`^${name}${counts ? `\\s*,\\s*${counts.replace(", ", "\\s*,\\s*")}` : ""}$`) });
-
-async function open(page: Page, name: string) {
-  await page.getByRole("link", { name: new RegExp(`^${name}`) }).click();
-  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-  await expect(composer(page)).toBeVisible();
-}
 
 /** Escreve uma mensagem que menciona alguém escolhendo a pessoa na lista de `@`. */
 async function sendMentioning(page: Page, before: string, who: string, after: string) {
@@ -41,16 +41,6 @@ async function chooseAction(item: Locator, action: string) {
   await item.page().getByRole("menuitem", { name: action }).click();
 }
 
-/** Anda com `Tab` (ou `Shift+Tab`) até o foco chegar no alvo: prova que ele é alcançável só pelo teclado. */
-async function tabTo(page: Page, target: Locator, { back = false } = {}) {
-  await expect(target).toHaveCount(1);
-  for (let i = 0; i < 600; i++) {
-    if (await target.evaluate((element) => element === document.activeElement)) return;
-    await page.keyboard.press(back ? "Shift+Tab" : "Tab");
-  }
-  throw new Error(`O foco não chegou no alvo por teclado: ${target.toString()}`);
-}
-
 /** Anda no menu aberto com a seta até o item e o escolhe com Enter. */
 async function chooseByArrows(page: Page, action: string) {
   const item = page.getByRole("menuitem", { name: action });
@@ -66,15 +56,6 @@ async function chooseByArrows(page: Page, action: string) {
   }
   await expect(item).toBeFocused();
   await page.keyboard.press("Enter");
-}
-
-async function expectNoViolations(page: Page, state: string, { portal = false } = {}) {
-  // Uma animação de entrada pela metade (opacidade parcial) falsearia o contraste; a cancelada no caminho não importa.
-  await page.evaluate(() => Promise.allSettled(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished)));
-  // O menu e a dica do Radix são montados no `body`, fora dos marcos da página, e a regra `region` (boa prática, não
-  // critério do WCAG) os acusa; só nos estados com eles abertos ela fica de fora.
-  const { violations } = await new AxeBuilder({ page }).disableRules(portal ? ["region"] : []).analyze();
-  expect(violations, `axe: ${state}`).toEqual([]);
 }
 
 test.describe("Menção, citação e edição", () => {
@@ -103,6 +84,8 @@ test.describe("Menção, citação e edição", () => {
     await open(bia, name);
     await expect(message(bia, original).getByText("@e2e-canais-b", { exact: true })).toBeVisible();
     await expect(link(bia, name)).toBeVisible();
+    // O toast da menção some sozinho; no meio da saída, a opacidade parcial dele falsearia o contraste.
+    await expect(bia.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 15_000 });
     // A linha que menciona quem lê fica destacada, e o destaque não derruba o contraste, nos dois temas.
     for (const colorScheme of ["light", "dark"] as const) {
       await bia.emulateMedia({ colorScheme });

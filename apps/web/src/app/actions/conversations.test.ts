@@ -1,3 +1,4 @@
+import { dispatchRequests } from "@/server/agent-requests";
 import { callChatApi } from "@/server/chat-api";
 import { deleteMessageAction, editMessageAction, sendMessageAction } from "./conversations";
 
@@ -5,7 +6,9 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("@/server/chat-api", () => ({ callChatApi: vi.fn(), clearSessionCookie: vi.fn() }));
 vi.mock("@/server/conversations", () => ({ markConversationRead: vi.fn() }));
+vi.mock("@/server/agent-requests", () => ({ dispatchRequests: vi.fn() }));
 const api = vi.mocked(callChatApi);
+const dispatch = vi.mocked(dispatchRequests);
 
 const QUOTE = "0192f4a0-0000-7000-8000-000000000001";
 const form = (fields: Record<string, string>) => {
@@ -14,17 +17,43 @@ const form = (fields: Record<string, string>) => {
   return data;
 };
 const sent = { id: "m1", texto: "oi" };
+const RELATORIO = { id: "b-relatorio", nome: "Relatório", usuario: "relatorio" };
 
 describe("sendMessageAction", () => {
   beforeEach(() => {
     api.mockReset();
     api.mockResolvedValue({ kind: "ok", status: 201, data: sent as never });
+    dispatch.mockReset();
+    dispatch.mockResolvedValue([]);
   });
 
   it("envia só o texto quando não há citação", async () => {
     const result = await sendMessageAction("c1", { status: "idle" }, form({ texto: "  oi  " }));
-    expect(result).toEqual({ status: "sent", message: sent });
+    expect(result).toEqual({ status: "sent", message: sent, agentesDesconectados: [], pedidosRecusados: [] });
     expect(api).toHaveBeenCalledWith("/v1/conversas/c1/mensagens", { method: "POST", body: { texto: "oi" } });
+  });
+
+  it("envio devolve os agentes desconectados e os pedidos recusados, sem levar as listas na mensagem", async () => {
+    const pedidos = [{ id: "r1", agente: { id: "b1", nome: "Assistente", usuario: "assistente", catalogo_id: "assistente" } }];
+    api.mockResolvedValue({ kind: "ok", status: 201, data: { ...sent, pedidos, agentes_desconectados: [RELATORIO] } as never });
+    const refused = [{ id: "r1", agente: { id: "b1", nome: "Assistente", usuario: "assistente" }, motivo: "limite" as const }];
+    dispatch.mockResolvedValue(refused);
+    const result = await sendMessageAction("c1", { status: "idle" }, form({ texto: "@assistente oi", fuso: "America/Recife" }));
+    expect(dispatch).toHaveBeenCalledWith(pedidos, { texto: "@assistente oi", fuso: "America/Recife" });
+    expect(result).toEqual({ status: "sent", message: sent, agentesDesconectados: [RELATORIO], pedidosRecusados: refused });
+  });
+
+  it("envio sem pedidos não dispara ao Serviço de agentes", async () => {
+    api.mockResolvedValue({ kind: "ok", status: 201, data: { ...sent, pedidos: [], agentes_desconectados: [] } as never });
+    await sendMessageAction("c1", { status: "idle" }, form({ texto: "oi" }));
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("sem fuso válido, dispara com o fuso do produto", async () => {
+    const pedidos = [{ id: "r1", agente: { id: "b1", nome: "Assistente", usuario: "assistente", catalogo_id: "assistente" } }];
+    api.mockResolvedValue({ kind: "ok", status: 201, data: { ...sent, pedidos, agentes_desconectados: [] } as never });
+    await sendMessageAction("c1", { status: "idle" }, form({ texto: "@assistente oi", fuso: "Marte/Olimpo" }));
+    expect(dispatch).toHaveBeenCalledWith(pedidos, { texto: "@assistente oi", fuso: "America/Sao_Paulo" });
   });
 
   it("leva o citacao_id quando a mensagem cita outra", async () => {

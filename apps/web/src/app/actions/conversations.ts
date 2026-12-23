@@ -3,6 +3,7 @@
 import type { ChatMessage } from "chat-events";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import type { AgentRef, RefusedRequest } from "@/lib/agents";
 import { conversationErrorMessage } from "@/lib/conversation-errors";
 import { conversationPath, type ConversationSummary, type Participant } from "@/lib/conversations";
 import { SEND_FAILED } from "@/lib/messages";
@@ -16,6 +17,7 @@ import {
   type FieldErrors,
 } from "@/lib/schemas";
 import { z } from "zod";
+import { dispatchRequests, type OpenedRequest } from "@/server/agent-requests";
 import { callChatApi, clearSessionCookie } from "@/server/chat-api";
 import { markConversationRead } from "@/server/conversations";
 
@@ -38,9 +40,16 @@ export type DeleteMessageResult =
   | { status: "deleted"; message: ChatMessage }
   | { status: "error"; message: string };
 
+/** O que o envio devolve além da mensagem (contrato da API do chat, `POST /v1/conversas/:id/mensagens`). */
+interface SentExtras {
+  pedidos: OpenedRequest[];
+  agentes_desconectados: AgentRef[];
+}
+type SentMessage = ChatMessage & SentExtras;
+
 export type SendMessageState =
   | { status: "idle" }
-  | { status: "sent"; message: ChatMessage }
+  | { status: "sent"; message: ChatMessage; agentesDesconectados: AgentRef[]; pedidosRecusados: RefusedRequest[] }
   | { status: "error"; message: string };
 
 const QUOTE_GONE = "A mensagem citada não está mais disponível. Cancele a citação ou escolha outra mensagem. O texto foi mantido.";
@@ -173,18 +182,24 @@ export async function sendMessageAction(
     texto: text(formData, "texto"),
     citacaoId: text(formData, "citacao_id"),
     envioId: text(formData, "envio_id"),
+    fuso: text(formData, "fuso"),
   });
   if (!parsed.success) {
     const errors = fieldErrorsOf<"texto" | "citacaoId">(parsed.error);
     return { status: "error", message: errors.texto ?? (errors.citacaoId ? QUOTE_GONE : "Escreva uma mensagem.") };
   }
-  const { texto, citacaoId: quoteId, envioId } = parsed.data;
+  const { texto, citacaoId: quoteId, envioId, fuso } = parsed.data;
 
-  const result = await callChatApi<ChatMessage>(`/v1/conversas/${encodeURIComponent(conversationId)}/mensagens`, {
+  const result = await callChatApi<SentMessage>(`/v1/conversas/${encodeURIComponent(conversationId)}/mensagens`, {
     method: "POST",
     body: { texto, ...(quoteId && { citacao_id: quoteId }), ...(envioId && { envio_id: envioId }) },
   });
-  if (result.kind === "ok") return { status: "sent", message: result.data };
+  if (result.kind === "ok") {
+    // A tela recebe a mensagem e, à parte, os agentes desconectados e os pedidos que o disparo não conseguiu entregar.
+    const { pedidos, agentes_desconectados: agentesDesconectados, ...message } = result.data;
+    const pedidosRecusados = pedidos?.length ? await dispatchRequests(pedidos, { texto, fuso }) : [];
+    return { status: "sent", message, agentesDesconectados: agentesDesconectados ?? [], pedidosRecusados };
+  }
   if (result.kind === "invalid-session") return endSession();
   // A API só recusa o envio por dados inválidos quando a mensagem citada deixou de existir ou foi apagada.
   if (quoteId && result.kind === "error" && result.code === "dados_invalidos") return { status: "error", message: QUOTE_GONE };

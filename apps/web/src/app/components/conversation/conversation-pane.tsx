@@ -4,10 +4,14 @@ import type { ChatMessage } from "chat-events";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { deleteMessageAction, editMessageAction, markReadAction } from "@/app/actions/conversations";
+import { AgentReplyAnnouncement } from "@/app/components/conversation/agent-reply-announcement";
 import { MessageComposer } from "@/app/components/conversation/message-composer";
 import { MessageList } from "@/app/components/conversation/message-list";
 import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
 import { TypingIndicator } from "@/app/components/conversation/typing-indicator";
+import { useAgentActivity } from "@/app/components/conversation/use-agent-activity";
+import type { RespondingAgent } from "@/lib/agent-activity";
+import type { AgentNotice } from "@/lib/agents";
 import { applyDelete, applyEdit, excerptOf, mergeMessages } from "@/lib/messages";
 import { useMounted } from "@/app/utils/use-mounted";
 import { setReadingConversation } from "@/lib/open-conversation";
@@ -34,13 +38,14 @@ function focusMessage(id: string) {
  * A lista de mensagens e o campo de envio, com o estado da conversa aberta (LLD, seção 8, "Leituras e tempo real").
  * As mensagens chegam de quatro lugares e se juntam sem repetir (pelo id): a leitura do servidor, a página anterior
  * do histórico, a própria mensagem enviada e o evento `mensagem_criada`. Também cuida do "digitando" e de registrar
- * a leitura quando a aba está visível e a rolagem está no fim.
+ * a leitura quando a aba está visível e a rolagem está no fim; os agentes ficam no `useAgentActivity`.
  */
 export function ConversationPane({
   conversationId,
   placeholder,
   initialMessages,
   initialHasMore,
+  initialResponding,
   intro,
   currentMemberId,
   targetMessageId,
@@ -49,6 +54,8 @@ export function ConversationPane({
   placeholder: string;
   initialMessages: ChatMessage[];
   initialHasMore: boolean;
+  /** Os pedidos a agentes abertos na conversa (`agentes_respondendo` da leitura). */
+  initialResponding?: RespondingAgent[];
   intro: React.ReactNode;
   currentMemberId?: string;
   /** A mensagem em que a conversa deve abrir (`?mensagem=`). */
@@ -60,6 +67,7 @@ export function ConversationPane({
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [typers, setTypers] = useState<TypingState>({});
+  const agentActivity = useAgentActivity(conversationId, initialResponding);
   const [atBottom, setAtBottom] = useState(true);
   // A mensagem a que a pessoa foi levada (citação ou notificação): fica destacada.
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
@@ -71,6 +79,9 @@ export function ConversationPane({
   const [editError, setEditError] = useState<string | undefined>();
   // A mensagem que a pessoa pediu para apagar e está no diálogo de confirmação, com o estado do pedido.
   const [deleting, setDeleting] = useState<{ message: ChatMessage; pending: boolean; error?: string } | null>(null);
+  // Os avisos do agente de cada mensagem enviada daqui (desconectado, não recebeu, limite): abaixo dela, só para quem
+  // enviou e só na tela (não é gravado e some ao recarregar).
+  const [agentNotices, setAgentNotices] = useState<Record<string, AgentNotice[]>>({});
   const [visible, setVisible] = useState(() => typeof document === "undefined" || document.visibilityState === "visible");
   // O servidor releu a conversa (atualização da página, reconexão): junta o que veio com o que já estava na tela.
   if (initialMessages !== seen) {
@@ -85,7 +96,8 @@ export function ConversationPane({
       if (event.dados.conversa_id !== conversationId) return;
       setMessages((current) => mergeMessages(current, [event.dados.mensagem]));
       // Quem enviou a mensagem não está mais digitando.
-      setTypers((current) => removeTyper(current, conversationId, event.dados.mensagem.autor.id));
+      const { autor } = event.dados.mensagem;
+      setTypers((current) => removeTyper(current, conversationId, autor.id));
     });
     const offEdited = client.subscribe("mensagem_editada", (event) => {
       if (event.dados.conversa_id !== conversationId) return;
@@ -317,6 +329,7 @@ export function ConversationPane({
         editing={editingId ? { messageId: editingId, pending: editPending, error: editError, onSave: (text) => void saveEdit(editingId, text), onCancel: cancelEdit } : undefined}
         onGoToMessage={(id) => void goToMessage(id)}
         highlightedId={highlightedId}
+        agentNotices={agentNotices}
       />
       <ConfirmDialog
         open={deleting !== null}
@@ -337,14 +350,16 @@ export function ConversationPane({
           focusMessage(deletingId.current);
         }}
       />
-      <TypingIndicator text={typingText(typers, conversationId)} />
+      <TypingIndicator text={agentActivity.respondingText ?? typingText(typers, conversationId)} />
+      <AgentReplyAnnouncement reply={agentActivity.reply} />
       <MessageComposer
         conversationId={conversationId}
         placeholder={placeholder}
         quote={quote}
         onCancelQuote={() => setQuote(null)}
-        onSent={(message) => {
+        onSent={(message, notices) => {
           setMessages((current) => mergeMessages(current, [message]));
+          if (notices.length > 0) setAgentNotices((current) => ({ ...current, [message.id]: notices }));
           setQuote(null);
           // A mensagem enviada encerra o "digitando": o da próxima não espera o intervalo.
           lastTypingSent.current = 0;

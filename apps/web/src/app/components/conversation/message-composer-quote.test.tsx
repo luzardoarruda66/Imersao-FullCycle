@@ -54,7 +54,7 @@ describe("MessageComposer: citação", () => {
     const { user, field } = setup();
     await user.type(field, "Vi sim{Enter}");
     await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
-    expect(Object.fromEntries(action.mock.calls[0]![2])).toEqual({ texto: "Vi sim", citacao_id: QUOTE_ID, envio_id: expect.any(String) });
+    expect(Object.fromEntries(action.mock.calls[0]![2])).toEqual({ texto: "Vi sim", citacao_id: QUOTE_ID, envio_id: expect.any(String), fuso: expect.any(String) });
   });
 
   it("sem citação, o envio não leva citacao_id", async () => {
@@ -62,7 +62,7 @@ describe("MessageComposer: citação", () => {
     const { user, field } = setup(null);
     await user.type(field, "oi{Enter}");
     await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
-    expect(Object.fromEntries(action.mock.calls[0]![2])).toEqual({ texto: "oi", envio_id: expect.any(String) });
+    expect(Object.fromEntries(action.mock.calls[0]![2])).toEqual({ texto: "oi", envio_id: expect.any(String), fuso: expect.any(String) });
   });
 
   it("cancela a citação pelo botão, sem apagar o texto digitado", async () => {
@@ -88,7 +88,7 @@ describe("MessageComposer: citação", () => {
   });
 
   it("depois de enviar, entrega a mensagem gravada (quem usa limpa a citação)", async () => {
-    action.mockResolvedValue({ status: "sent", message: { ...quoted, id: "novo", citacao: { id: QUOTE_ID, autor: quoted.autor, trecho: "x", apagada: false } } });
+    action.mockResolvedValue({ status: "sent", agentesDesconectados: [], pedidosRecusados: [], message: { ...quoted, id: "novo", citacao: { id: QUOTE_ID, autor: quoted.autor, trecho: "x", apagada: false } } });
     const { user, field, onSent } = setup();
     await user.type(field, "oi{Enter}");
     await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));

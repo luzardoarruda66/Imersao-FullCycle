@@ -1,6 +1,6 @@
 import { v7 as uuidv7 } from 'uuid';
 import { MessageEntity } from '../src/database/entities/message.entity.js';
-import { as, signUp } from './support/http.js';
+import { as, sentMessage, signUp } from './support/http.js';
 import { createTestApp, type ClientConnection, type TestApp } from './support/test-app.js';
 
 type Person = Awaited<ReturnType<typeof signUp>>;
@@ -144,7 +144,7 @@ describe('Não lidas e menções (e2e)', () => {
       await biaConn.waitFor(() => eventsOf(biaConn, 'mensagem_criada').length === 1);
       expect(eventsOf(anaConn, 'mensagem_criada')[0]!.dados).toEqual({
         conversa_id: id,
-        mensagem: res.body,
+        mensagem: sentMessage(res.body),
         contagens: { nao_lidas: 2, mencoes: 0 },
       });
       expect(eventsOf(biaConn, 'mensagem_criada')[0]!.dados.contagens).toEqual({ nao_lidas: 0, mencoes: 0 });

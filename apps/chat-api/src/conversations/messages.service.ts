@@ -4,21 +4,32 @@ import type { ChatMessage, ReadCounts } from 'chat-events';
 import { DataSource, type EntityManager } from 'typeorm';
 import { v7 as uuidv7 } from 'uuid';
 import { Clock } from '../clock.js';
+import { UUID } from '../common/uuid.js';
 import { EDIT_WINDOW_MS, MESSAGES_PER_PAGE } from '../config/values.js';
 import { MentionEntity } from '../database/entities/mention.entity.js';
 import { MessageEntity } from '../database/entities/message.entity.js';
+import { BOT_TYPE, MEMBER_TYPE } from '../database/entities/person.entity.js';
 import { AppError } from '../errors/app-error.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
-import { ConversationAccessService, UUID } from './conversation-access.service.js';
+import { ConversationAccessService } from './conversation-access.service.js';
 import { ConversationEvents } from './conversation-events.service.js';
 import { excerptOf } from './excerpt.js';
-import { MentionsService, type MentionRef } from './mentions.service.js';
+import { addMessageCounts } from './read-counts.js';
+import { AgentActivityPublisher } from '../agents/agent-activity.publisher.js';
+import { AgentRequestsService, type BotRef, type OpenedRequest } from '../agents/agent-requests.service.js';
+import { MentionsService, type DisconnectedAgentRef, type MentionRef } from './mentions.service.js';
 
 export interface MessagePage {
   mensagens: ChatMessage[];
   /** Há mensagens anteriores às devolvidas. */
   tem_mais: boolean;
 }
+
+/**
+ * A resposta do envio: a mensagem, com os pedidos abertos aos bots conectados mencionados e os bots do catálogo
+ * desconectados mencionados, cada lista na ordem do texto. No reenvio, só os pedidos ainda abertos.
+ */
+export type SentMessage = ChatMessage & { pedidos: OpenedRequest[]; agentes_desconectados: DisconnectedAgentRef[] };
 
 const messageNotFound = () => new AppError('mensagem_inexistente', 404, 'Mensagem não encontrada.');
 
@@ -33,7 +44,9 @@ export class MessagesService {
     private readonly events: ConversationEvents,
     private readonly mentions: MentionsService,
     private readonly notifications: NotificationsService,
+    private readonly agentRequests: AgentRequestsService,
     private readonly clock: Clock,
+    private readonly activity: AgentActivityPublisher,
   ) {}
 
   /**
@@ -45,10 +58,10 @@ export class MessagesService {
     const conversation = await this.access.requireAccess(conversationId, personId);
     if (before !== undefined) await this.requireMessageOf(this.dataSource.manager, conversation.id, before, 'antes');
     const rows = await this.dataSource.query<MessageRow[]>(
-      `SELECT m.id, m.text, m.created_at, m.edited_at, m.deleted_at, p.id AS author_id, p.name AS author_name, p.username AS author_username, p.status_emoji AS author_emoji,
+      `SELECT m.id, m.text, m.created_at, m.edited_at, m.deleted_at, p.id AS author_id, p.name AS author_name, p.username AS author_username, p.status_emoji AS author_emoji, p.type AS author_type,
               q.id AS quote_id, q.text AS quote_text, q.deleted_at AS quote_deleted_at,
               qa.id AS quote_author_id, qa.name AS quote_author_name, qa.username AS quote_author_username,
-              qa.status_emoji AS quote_author_emoji
+              qa.status_emoji AS quote_author_emoji, qa.type AS quote_author_type
          FROM messages m JOIN people p ON p.id = m.author_id
          LEFT JOIN messages q ON q.id = m.quoted_message_id
          LEFT JOIN people qa ON qa.id = q.author_id
@@ -68,18 +81,22 @@ export class MessagesService {
    * Grava a mensagem, as menções e as notificações e soma 1 a `nao_lidas` de cada participante que não é o autor, e 1 a `mencoes` de
    * cada mencionado, na mesma transação e num único comando (incremento no próprio `UPDATE`, sem ler antes). O evento
    * sai só depois do commit (ADR 0025). Um `sendId` que o autor já usou devolve a mensagem gravada, sem gravar,
-   * contar nem publicar de novo.
+   * contar nem publicar de novo, com os pedidos dela que ainda estão abertos.
+   *
+   * O bot conectado mencionado ganha a linha de menção e um pedido aberto, sem contador nem notificação. As linhas
+   * desses bots são relidas com trava compartilhada na transação: uma desconexão que chegue agora espera o commit e
+   * alcança o pedido novo, e o bot desconectado no meio do caminho vai para `agentes_desconectados`.
    */
-  async send(conversationId: string, authorId: string, text: string, quoteId?: string, sendId?: string): Promise<ChatMessage> {
+  async send(conversationId: string, authorId: string, text: string, quoteId?: string, sendId?: string): Promise<SentMessage> {
     const conversation = await this.access.requireAccess(conversationId, authorId);
     // Antes das conferências do envio: o reenvio vale mesmo que, depois da primeira gravação, a citada tenha sido apagada.
     const sent = sendId === undefined ? null : await this.sentWith(conversation.id, authorId, sendId);
-    if (sent) return sent;
+    if (sent) return this.resent(sent);
     const everyone = await this.access.participantIds(conversation);
     // Ordem fixa: duas transações que somam nas mesmas linhas as travam na mesma ordem, sem impasse.
     const others = everyone.filter((id) => id !== authorId).sort();
-    const mentioned = await this.mentions.resolve(everyone, authorId, text);
-    const mentionedIds = new Set(mentioned.map((mention) => mention.id));
+    const resolved = await this.mentions.resolve(everyone, authorId, text);
+    const mentionedIds = new Set(resolved.members.map((mention) => mention.id));
     const id = uuidv7();
     const createdAt = new Date();
 
@@ -101,9 +118,14 @@ export class MessagesService {
         .returning(['id'])
         .execute();
       if ((inserted.raw as unknown[]).length === 0) return null;
+      const { bots, disconnected } = await this.lockConnectedBots(manager, resolved.bots, resolved.disconnected);
+      const botIds = new Set(bots.map((bot) => bot.id));
+      // Na ordem do texto, membros e bots juntos; sai o bot que não está mais conectado.
+      const mentioned = resolved.mentions.filter((mention) => !mention.bot || botIds.has(mention.id));
       if (mentioned.length > 0) {
         await manager.insert(MentionEntity, mentioned.map((mention) => ({ messageId: id, personId: mention.id, createdAt })));
       }
+      const pedidos = await this.agentRequests.openForMessage(manager, { messageId: id, conversationId: conversation.id, requesterId: authorId, createdAt, bots });
       const notificationIds = await this.notifications.createForMessage(manager, {
         messageId: id,
         createdAt,
@@ -111,19 +133,7 @@ export class MessagesService {
         others,
         mentionedIds,
       });
-      const counts = new Map<string, ReadCounts>();
-      if (others.length > 0) {
-        const rows = await manager.query<CountRow[]>(
-          `INSERT INTO conversation_read_states AS rs (conversation_id, person_id, unread_count, mention_count)
-           SELECT $1, t.person, 1, t.mention FROM unnest($2::uuid[], $3::int[]) AS t(person, mention) ORDER BY t.person
-           ON CONFLICT (conversation_id, person_id)
-           DO UPDATE SET unread_count = rs.unread_count + 1, mention_count = rs.mention_count + EXCLUDED.mention_count,
-                         updated_at = now()
-           RETURNING person_id, unread_count, mention_count`,
-          [conversation.id, others, others.map((personId) => (mentionedIds.has(personId) ? 1 : 0))],
-        );
-        for (const row of rows) counts.set(row.person_id, toCounts(row));
-      }
+      const counts = await addMessageCounts(manager, conversation.id, others, mentionedIds);
       const [own] = await manager.query<CountRow[]>(
         `SELECT person_id, unread_count, mention_count FROM conversation_read_states
           WHERE conversation_id = $1 AND person_id = $2`,
@@ -140,15 +150,45 @@ export class MessagesService {
         author_emoji: author!.status_emoji,
         ...quoteColumns(quote),
       }, mentioned);
-      return { message, counts, notificationIds };
+      return { message, counts, notificationIds, pedidos, disconnected };
     });
-    if (!stored) return (await this.sentWith(conversation.id, authorId, sendId!))!;
-    const { message, counts, notificationIds } = stored;
+    if (!stored) return this.resent((await this.sentWith(conversation.id, authorId, sendId!))!);
+    const { message, counts, notificationIds, pedidos, disconnected } = stored;
 
     // A publicação nunca derruba o envio: o dado já está gravado.
-    await this.events.messageCreated(conversation, message, [...new Set([...everyone, authorId])], (personId) => counts.get(personId) ?? { nao_lidas: 0, mencoes: 0 });
+    const recipients = [...new Set([...everyone, authorId])];
+    await this.events.messageCreated(conversation, message, recipients, (personId) => counts.get(personId) ?? { nao_lidas: 0, mencoes: 0 });
+    // Aos mesmos destinatários da mensagem, quem pediu inclusive, sem o limite do "digitando".
+    if (pedidos.length > 0) await this.activity.started(conversation.id, pedidos, recipients);
     await this.notifications.publishItems('notificacao_criada', notificationIds);
-    return message;
+    return { ...message, pedidos, agentes_desconectados: disconnected };
+  }
+
+  /** A resposta do reenvio: a mensagem gravada e os pedidos que ainda esperam disparo ou resposta. */
+  private async resent(message: ChatMessage): Promise<SentMessage> {
+    return { ...message, pedidos: await this.agentRequests.stillOpenOf(message.id), agentes_desconectados: [] };
+  }
+
+  /**
+   * Relê com `FOR SHARE` os bots conectados que o texto menciona, em ordem de id. O que deixou de estar conectado
+   * desde a resolução passa a desconectado, e o que saiu do catálogo fica como texto. A ordem do texto se mantém.
+   */
+  private async lockConnectedBots(
+    manager: EntityManager,
+    bots: BotRef[],
+    disconnected: DisconnectedAgentRef[],
+  ): Promise<{ bots: BotRef[]; disconnected: DisconnectedAgentRef[] }> {
+    if (bots.length === 0) return { bots, disconnected };
+    const rows = await manager.query<{ id: string; connected: boolean; out_of_catalog: boolean }[]>(
+      `SELECT id, connected, out_of_catalog FROM people WHERE id = ANY($1::uuid[]) ORDER BY id FOR SHARE`,
+      [bots.map((bot) => bot.id)],
+    );
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const still = bots.filter((bot) => byId.get(bot.id)?.connected && !byId.get(bot.id)?.out_of_catalog);
+    const dropped = bots
+      .filter((bot) => byId.get(bot.id) && !byId.get(bot.id)!.connected && !byId.get(bot.id)!.out_of_catalog)
+      .map(({ id, nome, usuario }) => ({ id, nome, usuario }));
+    return { bots: still, disconnected: [...disconnected, ...dropped] };
   }
 
   /**
@@ -191,8 +231,14 @@ export class MessagesService {
       }
       if (row.text === text) return null;
 
-      const mentioned = (await this.mentions.resolve(everyone, personId, text)).map((mention) => mention.id);
-      const stored = (await manager.query<{ person_id: string }[]>(`SELECT person_id FROM mentions WHERE message_id = $1`, [messageId])).map((r) => r.person_id);
+      // Só as menções de membros: a do bot gravada no envio fica, e um @ de bot acrescentado aqui é texto, sem pedido.
+      const mentioned = (await this.mentions.resolve(everyone, personId, text)).members.map((mention) => mention.id);
+      const stored = (
+        await manager.query<{ person_id: string }[]>(
+          `SELECT mn.person_id FROM mentions mn JOIN people p ON p.id = mn.person_id WHERE mn.message_id = $1 AND p.type = $2`,
+          [messageId, MEMBER_TYPE],
+        )
+      ).map((r) => r.person_id);
       const added = mentioned.filter((id) => !stored.includes(id)).sort();
       const removed = stored.filter((id) => !mentioned.includes(id)).sort();
 
@@ -331,12 +377,12 @@ export class MessagesService {
   }
 
   /** Uma mensagem no formato da API, com as menções e a citação. */
-  private async messageById(conversationId: string, messageId: string): Promise<ChatMessage> {
+  async messageById(conversationId: string, messageId: string): Promise<ChatMessage> {
     const [row] = await this.dataSource.query<MessageRow[]>(
-      `SELECT m.id, m.text, m.created_at, m.edited_at, m.deleted_at, p.id AS author_id, p.name AS author_name, p.username AS author_username, p.status_emoji AS author_emoji,
+      `SELECT m.id, m.text, m.created_at, m.edited_at, m.deleted_at, p.id AS author_id, p.name AS author_name, p.username AS author_username, p.status_emoji AS author_emoji, p.type AS author_type,
               q.id AS quote_id, q.text AS quote_text, q.deleted_at AS quote_deleted_at,
               qa.id AS quote_author_id, qa.name AS quote_author_name, qa.username AS quote_author_username,
-              qa.status_emoji AS quote_author_emoji
+              qa.status_emoji AS quote_author_emoji, qa.type AS quote_author_type
          FROM messages m JOIN people p ON p.id = m.author_id
          LEFT JOIN messages q ON q.id = m.quoted_message_id
          LEFT JOIN people qa ON qa.id = q.author_id
@@ -406,7 +452,7 @@ export class MessagesService {
   private async requireQuotable(manager: EntityManager, conversationId: string, quoteId: string): Promise<QuoteSource> {
     const [row] = await manager.query<QuoteSource[]>(
       `SELECT q.id, q.text, q.deleted_at, a.id AS author_id, a.name AS author_name, a.username AS author_username,
-              a.status_emoji AS author_emoji
+              a.status_emoji AS author_emoji, a.type AS author_type
          FROM messages q JOIN people a ON a.id = q.author_id
         WHERE q.id = $1 AND q.conversation_id = $2
           FOR SHARE OF q`,
@@ -435,6 +481,7 @@ interface MessageRow {
   author_name: string;
   author_username: string;
   author_emoji: string | null;
+  author_type?: string;
   quote_id?: string | null;
   quote_text?: string | null;
   quote_deleted_at?: Date | null;
@@ -442,6 +489,7 @@ interface MessageRow {
   quote_author_name?: string | null;
   quote_author_username?: string | null;
   quote_author_emoji?: string | null;
+  quote_author_type?: string | null;
 }
 
 /** A mensagem citada como o banco a devolve ao conferir o envio. */
@@ -453,6 +501,7 @@ interface QuoteSource {
   author_name: string;
   author_username: string;
   author_emoji: string | null;
+  author_type: string;
 }
 
 /** Os campos da citação no formato das linhas de mensagem. */
@@ -466,15 +515,25 @@ const quoteColumns = (quote: QuoteSource | null): Partial<MessageRow> =>
         quote_author_name: quote.author_name,
         quote_author_username: quote.author_username,
         quote_author_emoji: quote.author_emoji,
+        quote_author_type: quote.author_type,
       }
     : {};
+
+/** A marca `bot: true` no autor que é bot; nas pessoas, ausente (F08-T04). */
+const botMark = (type: string | null | undefined): { bot?: true } => (type === BOT_TYPE ? { bot: true } : {});
 
 function toQuote(row: MessageRow): ChatMessage['citacao'] {
   if (!row.quote_id) return null;
   const deleted = row.quote_deleted_at !== null && row.quote_deleted_at !== undefined;
   return {
     id: row.quote_id,
-    autor: { id: row.quote_author_id!, nome: row.quote_author_name!, usuario: row.quote_author_username!, emoji: row.quote_author_emoji ?? null },
+    autor: {
+      id: row.quote_author_id!,
+      nome: row.quote_author_name!,
+      usuario: row.quote_author_username!,
+      emoji: row.quote_author_emoji ?? null,
+      ...botMark(row.quote_author_type),
+    },
     // O texto de uma mensagem apagada nunca sai pela citação.
     trecho: deleted ? '' : excerptOf(row.quote_text ?? ''),
     apagada: deleted,
@@ -494,7 +553,7 @@ function toChatMessage(conversationId: string, row: MessageRow, mencoes: Mention
   return {
     id: row.id,
     conversa_id: conversationId,
-    autor: { id: row.author_id, nome: row.author_name, usuario: row.author_username, emoji: row.author_emoji },
+    autor: { id: row.author_id, nome: row.author_name, usuario: row.author_username, emoji: row.author_emoji, ...botMark(row.author_type) },
     // A mensagem apagada não leva texto, menções nem citação: o que ela dizia nunca sai pela API.
     texto: deleted ? '' : row.text,
     criada_em: row.created_at.toISOString(),

@@ -1,12 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { type EntityManager, Repository } from 'typeorm';
 import { ConversationParticipantEntity } from '../database/entities/conversation-participant.entity.js';
 import { ConversationEntity } from '../database/entities/conversation.entity.js';
-import { PersonEntity } from '../database/entities/person.entity.js';
+import { PeopleService } from '../accounts/people.service.js';
+import { UUID } from '../common/uuid.js';
 import { AppError } from '../errors/app-error.js';
-
-export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const conversationNotFound = () => new AppError('conversa_inexistente', 404, 'Conversa não encontrada.');
 
@@ -21,7 +20,7 @@ export class ConversationAccessService {
     @InjectRepository(ConversationEntity) private readonly conversations: Repository<ConversationEntity>,
     @InjectRepository(ConversationParticipantEntity)
     private readonly participants: Repository<ConversationParticipantEntity>,
-    @InjectRepository(PersonEntity) private readonly people: Repository<PersonEntity>,
+    private readonly people: PeopleService,
   ) {}
 
   async requireAccess(conversationId: string, personId: string): Promise<ConversationEntity> {
@@ -34,11 +33,15 @@ export class ConversationAccessService {
     return conversation;
   }
 
-  /** Quem participa da conversa: todos os membros no canal público (a F1-02 não grava os participantes dele), os participantes no resto. */
-  async participantIds(conversation: Pick<ConversationEntity, 'id' | 'type'>): Promise<string[]> {
+  /**
+   * Quem participa da conversa: todos os membros no canal público (a F1-02 não grava os participantes dele), os
+   * participantes no resto. Dentro de uma transação, passe o `manager` dela. Os bots ficam fora do canal público: sem contador, notificação, menção nem eventos.
+   */
+  async participantIds(conversation: Pick<ConversationEntity, 'id' | 'type'>, manager?: EntityManager): Promise<string[]> {
     if (conversation.type === 'canal_publico') {
-      return (await this.people.find({ select: { id: true } })).map((row) => row.id);
+      return this.people.memberIds(manager);
     }
-    return (await this.participants.find({ where: { conversationId: conversation.id } })).map((row) => row.personId);
+    const participants = manager?.getRepository(ConversationParticipantEntity) ?? this.participants;
+    return (await participants.find({ where: { conversationId: conversation.id } })).map((row) => row.personId);
   }
 }

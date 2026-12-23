@@ -1,7 +1,7 @@
 import type { Repository } from 'typeorm';
 import type { ConversationParticipantEntity } from '../database/entities/conversation-participant.entity.js';
 import type { ConversationEntity, ConversationType } from '../database/entities/conversation.entity.js';
-import type { PersonEntity } from '../database/entities/person.entity.js';
+import type { PeopleService } from '../accounts/people.service.js';
 import { AppError } from '../errors/app-error.js';
 import { ConversationAccessService } from './conversation-access.service.js';
 
@@ -14,11 +14,11 @@ function build(type: ConversationType | null, participates: boolean) {
     existsBy: vi.fn().mockResolvedValue(participates),
     find: vi.fn().mockResolvedValue([{ personId: 'p1' }, { personId: 'p2' }]),
   };
-  const people = { find: vi.fn().mockResolvedValue([{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }]) };
+  const people = { memberIds: vi.fn().mockResolvedValue(['p1', 'p2', 'p3']) };
   const service = new ConversationAccessService(
     conversations as unknown as Repository<ConversationEntity>,
     participants as unknown as Repository<ConversationParticipantEntity>,
-    people as unknown as Repository<PersonEntity>,
+    people as unknown as PeopleService,
   );
   return { service, conversations, participants, people };
 }
@@ -51,16 +51,17 @@ describe('ConversationAccessService', () => {
     expect(await codeOf(service.requireAccess(ID, PERSON))).toBe('conversa_inexistente:404');
   });
 
-  it('quem participa: todos os membros no canal público', async () => {
-    const { service, participants } = build('canal_publico', false);
+  it('quem participa: todos os membros no canal público, sem os bots', async () => {
+    const { service, participants, people } = build('canal_publico', false);
     expect(await service.participantIds({ id: ID, type: 'canal_publico' })).toEqual(['p1', 'p2', 'p3']);
+    expect(people.memberIds).toHaveBeenCalled();
     expect(participants.find).not.toHaveBeenCalled();
   });
 
   it.each(['canal_privado', 'direta'] as const)('quem participa: os participantes gravados em %s', async (type) => {
     const { service, people } = build(type, true);
     expect(await service.participantIds({ id: ID, type })).toEqual(['p1', 'p2']);
-    expect(people.find).not.toHaveBeenCalled();
+    expect(people.memberIds).not.toHaveBeenCalled();
   });
 
   it('id que não é UUID responde igual, sem ir ao banco', async () => {

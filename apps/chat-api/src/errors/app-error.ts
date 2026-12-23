@@ -20,6 +20,11 @@ export const ERROR_CODES = [
   'prazo_encerrado',
   'mensagem_apagada',
   'notificacao_inexistente',
+  'credencial_invalida',
+  'somente_administrador',
+  'agente_inexistente',
+  'pedido_inexistente',
+  'pedido_encerrado',
   'erro_interno',
 ] as const;
 

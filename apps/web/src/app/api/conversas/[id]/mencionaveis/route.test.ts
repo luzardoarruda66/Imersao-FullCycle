@@ -16,15 +16,25 @@ describe("GET /api/conversas/[id]/mencionaveis", () => {
     clear.mockReset();
   });
 
-  it("devolve só id, nome e @usuário e repassa a conversa e o termo", async () => {
+  it("repassa tipo e cargo, só com id, nome e @usuário além deles, e repassa a conversa e o termo", async () => {
     mentionable.mockResolvedValue({
       kind: "ok",
       status: 200,
-      data: { pessoas: [{ id: "1", nome: "Bia", usuario: "bia", email: "bia@empresa.com" } as never] },
+      data: {
+        pessoas: [
+          { id: "b1", nome: "Assistente", usuario: "assistente", tipo: "agente", cargo: null },
+          { id: "1", nome: "Bia", usuario: "bia", tipo: "pessoa", cargo: "Designer", email: "bia@empresa.com" } as never,
+        ],
+      },
     });
     const res = await call("?busca=bi");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ pessoas: [{ id: "1", nome: "Bia", usuario: "bia" }] });
+    expect(await res.json()).toEqual({
+      pessoas: [
+        { id: "b1", nome: "Assistente", usuario: "assistente", tipo: "agente", cargo: null },
+        { id: "1", nome: "Bia", usuario: "bia", tipo: "pessoa", cargo: "Designer" },
+      ],
+    });
     expect(mentionable).toHaveBeenCalledWith("c1", "bi");
   });
 

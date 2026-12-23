@@ -325,12 +325,12 @@ describe("ConversationPane: citação", () => {
   it("Citar mostra o contexto sobre o campo, o envio leva o citacao_id e a citação some depois de enviar", async () => {
     const user = userEvent.setup();
     const sentMessage = at(2, { citacao: quoteOf("m1"), texto: "resposta" });
-    sendAction.mockResolvedValue({ status: "sent", message: sentMessage });
+    sendAction.mockResolvedValue({ status: "sent", agentesDesconectados: [], pedidosRecusados: [], message: sentMessage });
     render(pane([at(1)]));
     await user.click(screen.getByRole("button", { name: "Citar" }));
     expect(screen.getByRole("group", { name: "Citação" })).toHaveTextContent("Citando Ana");
     await user.type(screen.getByRole("textbox", { name: "Mensagem para #geral" }), "resposta{Enter}");
-    expect(Object.fromEntries(sendAction.mock.calls[0]![2])).toEqual({ texto: "resposta", citacao_id: "m1", envio_id: expect.any(String) });
+    expect(Object.fromEntries(sendAction.mock.calls[0]![2])).toEqual({ texto: "resposta", citacao_id: "m1", envio_id: expect.any(String), fuso: expect.any(String) });
     expect(await screen.findByText("resposta")).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Citação" })).not.toBeInTheDocument();
   });
@@ -457,10 +457,61 @@ describe("ConversationPane", () => {
       expect(screen.getByText("do servidor")).toBeInTheDocument();
     });
 
+    it("o aviso de agente desconectado aparece só abaixo da mensagem enviada", async () => {
+      const sent = message("m2", "@relatorio oi", "c1", "2026-11-24T10:05:00.000Z");
+      vi.mocked(sendMessageAction).mockResolvedValue({
+        status: "sent",
+        message: sent,
+        agentesDesconectados: [{ id: "b-relatorio", nome: "Relatório", usuario: "relatorio" }],
+        pedidosRecusados: [],
+      });
+      const user = userEvent.setup();
+      render(pane([message("m1", "primeira")]));
+      await user.type(screen.getByRole("textbox", { name: "Mensagem para #geral" }), "@relatorio oi{Enter}");
+      const text = await screen.findByText(/O Relatório não está conectado\./);
+      const notice = text.closest("[role=status]");
+      expect(notice).toHaveAttribute("aria-live", "polite");
+      const items = screen.getAllByRole("listitem");
+      expect(within(items.at(-1)!).getByText("@relatorio oi")).toBeInTheDocument();
+      expect(within(items.at(-1)!).getByRole("status")).toBe(notice);
+      expect(within(items[0]!).queryByRole("status")).not.toBeInTheDocument();
+      // A mesma mensagem chegando pelo tempo real não apaga nem repete o aviso.
+      act(() => handlers.mensagem_criada!(created(sent)));
+      expect(screen.getAllByText(/O Relatório não está conectado\./)).toHaveLength(1);
+    });
+
+    it("os erros do agente aparecem só abaixo da mensagem enviada", async () => {
+      const assistente = { id: "b-assistente", nome: "Assistente", usuario: "assistente" };
+      const sent = message("m2", "@assistente resuma hoje", "c1", "2026-11-24T10:05:00.000Z");
+      vi.mocked(sendMessageAction).mockResolvedValue({
+        status: "sent",
+        message: sent,
+        agentesDesconectados: [],
+        pedidosRecusados: [{ id: "r1", agente: assistente, motivo: "nao_recebido" }],
+      });
+      const user = userEvent.setup();
+      render(pane([message("m1", "primeira")]));
+      await user.type(screen.getByRole("textbox", { name: "Mensagem para #geral" }), "@assistente resuma hoje{Enter}");
+      const text = await screen.findByText("O Assistente não recebeu o pedido. Mencione de novo.");
+      const items = screen.getAllByRole("listitem");
+      expect(within(items.at(-1)!).getByRole("status")).toBe(text.closest("[role=status]"));
+      expect(within(items[0]!).queryByRole("status")).not.toBeInTheDocument();
+
+      vi.mocked(sendMessageAction).mockResolvedValue({
+        status: "sent",
+        message: message("m3", "@assistente de novo", "c1", "2026-11-24T10:06:00.000Z"),
+        agentesDesconectados: [],
+        pedidosRecusados: [{ id: "r2", agente: assistente, motivo: "limite" }],
+      });
+      await user.type(screen.getByRole("textbox", { name: "Mensagem para #geral" }), "@assistente de novo{Enter}");
+      expect(await screen.findByText("Muitos pedidos em pouco tempo. Tente de novo em um minuto.")).toBeInTheDocument();
+      expect(screen.getAllByText("O Assistente não recebeu o pedido. Mencione de novo.")).toHaveLength(1);
+    });
+
     it("cancela as inscrições ao sair da conversa", () => {
       const { unmount } = render(pane([]));
       unmount();
-      expect(unsubscribe).toHaveBeenCalledTimes(4);
+      expect(unsubscribe).toHaveBeenCalledTimes(5);
     });
   });
 
@@ -591,7 +642,7 @@ describe("ConversationPane", () => {
     it("depois de enviar a mensagem, o próximo digitando não espera o intervalo", async () => {
       const now = 1_000_000;
       const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
-      vi.mocked(sendMessageAction).mockResolvedValue({ status: "sent", message: message("m2", "oi", "c1", "2026-11-24T10:05:00.000Z") });
+      vi.mocked(sendMessageAction).mockResolvedValue({ status: "sent", agentesDesconectados: [], pedidosRecusados: [], message: message("m2", "oi", "c1", "2026-11-24T10:05:00.000Z") });
       const user = userEvent.setup();
       render(pane([message("m1", "primeira")]));
       const field = screen.getByRole("textbox", { name: "Mensagem para #geral" });

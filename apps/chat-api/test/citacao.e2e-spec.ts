@@ -1,7 +1,7 @@
 import { chatMessageSchema } from 'chat-events';
 import { v7 as uuidv7 } from 'uuid';
 import { MessageEntity } from '../src/database/entities/message.entity.js';
-import { as, signUp } from './support/http.js';
+import { as, sentMessage, signUp } from './support/http.js';
 import { createTestApp, type ClientConnection, type TestApp } from './support/test-app.js';
 
 type Person = Awaited<ReturnType<typeof signUp>>;
@@ -45,7 +45,7 @@ describe('Citação (e2e)', () => {
     expect(res.status).toBe(201);
     const quote = { id: original.id, autor: { id: ana.id, nome: 'Ana', usuario: 'ana', emoji: null }, trecho: 'Alguém viu o aviso de acessibilidade?', apagada: false };
     expect(res.body.citacao).toEqual(quote);
-    expect(chatMessageSchema.parse(res.body)).toEqual(res.body);
+    expect(chatMessageSchema.parse(res.body)).toEqual(sentMessage(res.body));
     expect((await history()).at(-1)!.citacao).toEqual(quote);
     await biaConn.waitFor(() => eventsOf(biaConn, 'mensagem_criada').length === 1);
     expect(eventsOf(biaConn, 'mensagem_criada')[0]!.dados).toMatchObject({ mensagem: { citacao: quote } });

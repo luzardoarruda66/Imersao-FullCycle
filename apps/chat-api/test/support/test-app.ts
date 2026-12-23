@@ -37,7 +37,20 @@ export interface TestApp {
   waitRedis: () => Promise<void>;
   /** Põe a app para escutar de verdade e devolve um cliente Socket.IO conectado (ou recusado) com o cookie dado. */
   connect: (options?: ConnectOptions) => Promise<ClientConnection>;
+  /** Registra o catálogo de agentes como o Serviço de agentes, com o Bearer do `BOT_TOKEN` (ou o token dado). */
+  registerCatalog: (agentes: CatalogEntryInput[], token?: string) => ReturnType<ReturnType<typeof request>['put']>;
+  /** Liga ou desliga a conexão do bot do @usuário dado direto no banco e devolve o id da linha do bot. */
+  connectAgent: (usuario: string, connected?: boolean) => Promise<string>;
+  /** Grava a resposta do bot ao pedido, com o Bearer do `BOT_TOKEN` (ou o token dado; `null` omite o cabeçalho). */
+  botReply: (id: string, body: unknown, token?: string | null) => ReturnType<ReturnType<typeof request>['post']>;
   close: () => Promise<void>;
+}
+
+export interface CatalogEntryInput {
+  id: string;
+  nome: string;
+  usuario: string;
+  descricao: string;
 }
 
 export interface ConnectOptions {
@@ -142,6 +155,19 @@ export async function createTestApp({ awayWaitMs }: { awayWaitMs?: number } = {}
       }
     },
     connect,
+    registerCatalog: (agentes, token = process.env.BOT_TOKEN!) =>
+      request(app.getHttpServer()).put('/v1/bot/catalogo').set('Authorization', `Bearer ${token}`).send({ agentes }),
+    connectAgent: async (usuario, connected = true) => {
+      const [rows] = (await dataSource.query(`UPDATE people SET connected = $2 WHERE username = $1 AND type = 'bot' RETURNING id`, [usuario, connected])) as [
+        { id: string }[],
+        number,
+      ];
+      return rows[0]!.id;
+    },
+    botReply: (id, body, token = process.env.BOT_TOKEN!) => {
+      const call = request(app.getHttpServer()).post(`/v1/bot/pedidos/${id}/resposta`);
+      return (token === null ? call : call.set('Authorization', `Bearer ${token}`)).send(body as object);
+    },
     app,
     clock,
     people: app.get(PeopleService),

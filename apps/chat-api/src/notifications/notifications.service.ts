@@ -4,7 +4,7 @@ import type { ChatEventDraft, Notification, NotificationTab, UnreadNotifications
 import { DataSource, type EntityManager } from 'typeorm';
 import { v7 as uuidv7 } from 'uuid';
 import { NOTIFICATIONS_PER_PAGE } from '../config/values.js';
-import { UUID } from '../conversations/conversation-access.service.js';
+import { UUID } from '../common/uuid.js';
 import { excerptOf } from '../conversations/excerpt.js';
 import { NotificationEntity } from '../database/entities/notification.entity.js';
 import { AppError } from '../errors/app-error.js';

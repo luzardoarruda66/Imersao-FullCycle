@@ -47,7 +47,7 @@ case "${1:-}" in
     $COMPOSE up -d --wait
     # Os contêineres instalam ao subir; só depois disso (quando resta o `tail`) os servidores podem começar.
     for service in chat-api web; do
-      wait_for "a instalação em $service" "$COMPOSE top $service | grep -q 'tail -f'"
+      wait_for "a instalação em $service" "$COMPOSE top $service | grep -v 'sh -c' | grep -q 'tail -f'"
     done
     mkdir -p .ci-logs && chmod a+rwx .ci-logs
     $COMPOSE exec -d chat-api sh -c 'pnpm start:dev > /workspace/.ci-logs/chat-api.log 2>&1'

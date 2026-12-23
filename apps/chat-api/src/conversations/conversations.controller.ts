@@ -74,7 +74,7 @@ export class ConversationsController {
     return this.messages.page(id, personId, query.antes);
   }
 
-  @ApiOperation({ summary: 'Os participantes da conversa que a pessoa pode mencionar, filtrados por nome ou @usuário' })
+  @ApiOperation({ summary: 'Os participantes e os agentes conectados que a pessoa pode mencionar, filtrados por nome ou @usuário' })
   @Get(':id/mencionaveis')
   async mentionable(
     @Param('id') id: string,

@@ -4,6 +4,11 @@ import type { ChatMessage } from "chat-events";
 import { ArrowDown, Copy, CornerUpLeft, Pencil, Trash2 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { AgentAvatar } from "@/app/components/agent/agent-avatar";
+import { AgentDisconnectedNotice } from "@/app/components/agent/agent-disconnected-notice";
+import { AgentRequestError } from "@/app/components/agent/agent-request-error";
+import { AgentTag } from "@/app/components/agent/agent-tag";
+import { AgentText } from "@/app/components/agent/agent-text";
 import { MessageEditor } from "@/app/components/conversation/message-editor";
 import { MessageActions, type MessageAction } from "@/app/components/conversation/message-actions";
 import { MessageText } from "@/app/components/conversation/message-text";
@@ -15,6 +20,7 @@ import { cn } from "@/app/utils/cn";
 import { useMounted } from "@/app/utils/use-mounted";
 import { useNow } from "@/app/utils/use-now";
 import { copyText } from "@/lib/clipboard";
+import type { AgentNotice } from "@/lib/agents";
 import { useMember } from "@/lib/live-profiles";
 import { canEdit, formatTime, groupByDay } from "@/lib/messages";
 
@@ -104,8 +110,10 @@ function MessageItem({
   editing,
   onGoToMessage,
   highlighted,
+  notices,
 }: {
   highlighted: boolean;
+  notices?: AgentNotice[];
   message: ChatMessage;
   mounted: boolean;
   currentMemberId?: string;
@@ -121,6 +129,8 @@ function MessageItem({
   const canEditNow = now !== null && canEdit(message, currentMemberId, now);
   const mentionsMe = message.mencoes.some((mention) => mention.id === currentMemberId);
   const author = useMember(message.autor.id, message.autor.nome, message.autor.emoji);
+  // A mensagem de um agente: AgentAvatar, AgentTag e AgentText, e só Citar e Copiar texto nas ações.
+  const isBot = message.autor.bot === true;
   return (
     <li
       id={`mensagem-${message.id}`}
@@ -132,11 +142,11 @@ function MessageItem({
         mentionsMe || highlighted ? "border-l-4 border-highlight-border bg-highlight-bg" : "hover:bg-surface-subtle focus-within:bg-surface-subtle",
       )}
     >
-      <Avatar name={author.nome} />
+      {isBot ? <AgentAvatar /> : <Avatar name={author.nome} />}
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-baseline gap-2">
           <span className="text-body font-black text-fg">{author.nome}</span>
-          <StatusEmoji emoji={author.emoji} />
+          {isBot ? <AgentTag /> : <StatusEmoji emoji={author.emoji} />}
           {/* A hora vem do fuso do navegador: só depois da hidratação, para não divergir do HTML do servidor. */}
           <time dateTime={message.criada_em} className="text-caption text-fg-muted">
             {mounted ? formatTime(new Date(message.criada_em)) : ""}
@@ -147,14 +157,26 @@ function MessageItem({
           <p className="text-body text-fg-muted">Mensagem apagada</p>
         ) : isEditing ? (
           <MessageEditor initial={message.texto} error={editing.error} pending={editing.pending} onSave={editing.onSave} onCancel={editing.onCancel} />
+        ) : isBot ? (
+          <AgentText text={message.texto} />
         ) : (
           <p className="text-body break-words whitespace-pre-wrap text-fg">
             <MessageText text={message.texto} mentions={message.mencoes} currentMemberId={currentMemberId} />
             {message.editada_em && <span className="text-caption text-fg-muted"> (editada)</span>}
           </p>
         )}
+        {!message.apagada &&
+          notices?.map((notice) =>
+            notice.tipo === "desconectado" ? (
+              <AgentDisconnectedNotice key={`${notice.tipo}-${notice.agente.id}`} agent={notice.agente} memberId={currentMemberId} />
+            ) : (
+              <AgentRequestError key={`${notice.tipo}-${notice.agente.id}`} tipo={notice.tipo} agent={notice.agente} />
+            ),
+          )}
       </div>
-      {!isEditing && <MessageActions actions={actionsOf(message, { onQuote, onEdit, onDelete }, canEditNow)} />}
+      {!isEditing && (
+        <MessageActions actions={actionsOf(message, isBot ? { onQuote } : { onQuote, onEdit, onDelete }, canEditNow)} />
+      )}
     </li>
   );
 }
@@ -220,6 +242,7 @@ export function MessageList({
   editing,
   onGoToMessage,
   highlightedId,
+  agentNotices,
 }: {
   messages: ChatMessage[];
   intro: React.ReactNode;
@@ -242,6 +265,8 @@ export function MessageList({
   onGoToMessage?: (id: string) => void;
   /** A mensagem a que a pessoa foi levada. */
   highlightedId?: string | null;
+  /** Por id de mensagem, os avisos do agente (desconectado, não recebeu, limite): abaixo dela, só para quem a enviou. */
+  agentNotices?: Record<string, AgentNotice[]>;
 }) {
   const mounted = useMounted();
   const scroller = useRef<HTMLDivElement>(null);
@@ -326,6 +351,7 @@ export function MessageList({
                         editing={editing}
                         onGoToMessage={onGoToMessage}
                         highlighted={message.id === highlightedId}
+                        notices={agentNotices?.[message.id]}
                       />
                     ))}
                   </ul>

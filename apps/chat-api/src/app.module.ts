@@ -5,6 +5,7 @@ import { AuthenticationModule } from '@nestjs/authentication';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AccountsModule } from './accounts/accounts.module.js';
+import { AgentsModule } from './agents/agents.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { Clock } from './clock.js';
 import { ClockModule } from './clock.module.js';
@@ -54,6 +55,7 @@ import { RealtimeModule } from './realtime/realtime.module.js';
     AccountsModule,
     LoginAttemptsModule,
     AuthModule,
+    AgentsModule,
     ConversationsModule,
     DirectoryModule,
     ProfileModule,

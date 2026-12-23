@@ -23,6 +23,8 @@ const memberRefSchema = z.object({
   usuario: z.string().min(1),
   /** O emoji de status. Opcional: uma mensagem guardada antes dele é reposta sem erro. */
   emoji: z.string().nullable().optional(),
+  /** Marca de agente (F1-08). Opcional: uma mensagem guardada antes dela é reposta sem erro. */
+  bot: z.boolean().optional(),
 });
 
 /** A mensagem que outra cita: o autor e um trecho do texto atual; apagada, sem texto (F1-05). */
@@ -46,7 +48,7 @@ export const chatMessageSchema = z.object({
   texto: z.string(),
   criada_em: z.string().min(1),
   /** As pessoas mencionadas, para o cliente destacar só as menções reais. */
-  mencoes: z.array(memberRefSchema.pick({ id: true, usuario: true })).default([]),
+  mencoes: z.array(memberRefSchema.pick({ id: true, usuario: true, bot: true })).default([]),
   citacao: quoteSchema.nullable().default(null),
   editada_em: z.string().min(1).nullable().default(null),
   apagada: z.boolean().default(false),
@@ -135,13 +137,29 @@ export const eventDataSchemas = {
   }),
   /** Alguém ficou disponível ou ausente. Só ao vivo: repor presença velha seria mentira, e o cliente relê ao reconectar. */
   presenca_alterada: z.object({ id: z.string().min(1), presenca: presenceSchema }),
+  /**
+   * Um agente foi conectado ou desconectado (pelo administrador, ou porque saiu do catálogo). Vai para todos os
+   * membros e entra na reposição. `id` é o da linha do bot.
+   */
+  agente_atualizado: z.object({ id: z.string().min(1), nome: z.string(), usuario: z.string().min(1), conectado: z.boolean() }),
+  /**
+   * Um agente começou (`respondendo: true`, na abertura do pedido) ou parou (`false`, em todo fechamento) de responder
+   * um pedido. Vai para os participantes da conversa, quem pediu inclusive, sem o limite do "digitando". Só ao vivo: a
+   * leitura da conversa traz os pedidos abertos. `agente.id` é o da linha do bot.
+   */
+  agente_respondendo: z.object({
+    conversa_id: z.string().min(1),
+    pedido_id: z.string().min(1),
+    agente: z.object({ id: z.string().min(1), nome: z.string(), usuario: z.string().min(1) }),
+    respondendo: z.boolean(),
+  }),
 } as const;
 
 export type EventType = keyof typeof eventDataSchemas;
 
 /** Eventos que só saem ao vivo: não são guardados para a reposição depois de uma queda. */
 export function isLiveOnly(type: EventType): boolean {
-  return type === 'digitando' || type === 'presenca_alterada';
+  return type === 'digitando' || type === 'presenca_alterada' || type === 'agente_respondendo';
 }
 
 const envelopeBase = { id: z.string().min(1), momento: z.string().min(1) };
@@ -161,6 +179,8 @@ export const chatEventSchema = z.discriminatedUnion('tipo', [
   z.object({ ...envelopeBase, tipo: z.literal('notificacao_atualizada'), dados: eventDataSchemas.notificacao_atualizada }),
   z.object({ ...envelopeBase, tipo: z.literal('notificacao_removida'), dados: eventDataSchemas.notificacao_removida }),
   z.object({ ...envelopeBase, tipo: z.literal('notificacoes_lidas'), dados: eventDataSchemas.notificacoes_lidas }),
+  z.object({ ...envelopeBase, tipo: z.literal('agente_atualizado'), dados: eventDataSchemas.agente_atualizado }),
+  z.object({ ...envelopeBase, tipo: z.literal('agente_respondendo'), dados: eventDataSchemas.agente_respondendo }),
 ]);
 export type ChatEvent = z.infer<typeof chatEventSchema>;
 
@@ -179,6 +199,8 @@ export const chatEventDraftSchema = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('notificacao_atualizada'), dados: eventDataSchemas.notificacao_atualizada }),
   z.object({ tipo: z.literal('notificacao_removida'), dados: eventDataSchemas.notificacao_removida }),
   z.object({ tipo: z.literal('notificacoes_lidas'), dados: eventDataSchemas.notificacoes_lidas }),
+  z.object({ tipo: z.literal('agente_atualizado'), dados: eventDataSchemas.agente_atualizado }),
+  z.object({ tipo: z.literal('agente_respondendo'), dados: eventDataSchemas.agente_respondendo }),
 ]);
 export type ChatEventDraft = z.infer<typeof chatEventDraftSchema>;
 

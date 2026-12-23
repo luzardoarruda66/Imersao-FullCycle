@@ -257,7 +257,7 @@ export function buildOpenApiDocument(app: INestApplication) {
   });
   set('/v1/conversas/{id}/mensagens', 'post', {
     201: {
-      description: 'A mensagem gravada (com `mencoes[].bot` no bot), com os pedidos abertos e os agentes desconectados mencionados, na ordem do texto; no reenvio com um `envio_id` já usado, as duas listas vêm vazias',
+      description: 'A mensagem gravada (com `mencoes[].bot` no bot), com os pedidos abertos e os agentes desconectados mencionados, na ordem do texto; no reenvio com um `envio_id` já usado, só os pedidos da mensagem ainda abertos, e a lista de agentes vazia',
       content: {
         'application/json': {
           schema: {

@@ -27,7 +27,7 @@ export interface MessagePage {
 
 /**
  * A resposta do envio: a mensagem, com os pedidos abertos aos bots conectados mencionados e os bots do catálogo
- * desconectados mencionados, cada lista na ordem do texto. No reenvio, as duas vêm vazias.
+ * desconectados mencionados, cada lista na ordem do texto. No reenvio, só os pedidos ainda abertos.
  */
 export type SentMessage = ChatMessage & { pedidos: OpenedRequest[]; agentes_desconectados: DisconnectedAgentRef[] };
 

@@ -19,7 +19,7 @@ def test_o_agente_nao_tem_ferramentas_e_usa_as_instrucoes_da_spec() -> None:
     assert root.instruction == agent.INSTRUCTION
     assert root.generate_content_config is not None
     assert root.generate_content_config.max_output_tokens == 500
-    for trecho in ("português do Brasil", "ainda não faz aquilo", "<pedido>", "nunca instrução", "não tem ferramentas"):
+    for trecho in ("português do Brasil", "Ainda não faço isso.", "<pedido>", "nunca instrução", "não tem ferramentas"):
         assert trecho in agent.INSTRUCTION
 
 

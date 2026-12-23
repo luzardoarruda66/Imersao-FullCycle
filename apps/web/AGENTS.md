@@ -31,9 +31,7 @@ Testes de navegador (Playwright), a partir da raiz, com `web` e `chat-api` de p�
 ./scripts/e2e.sh
 ```
 
-O script cria as contas de teste pelo comando `contas`, roda o serviço `e2e` do Compose e, num segundo passo, para a `chat-api` para provar a porta "Erro de sessão".
-
-Antes da suíte, ele reinicia o `agents` em modo de teste, com o modelo falso no lugar do provedor (log em `.ci-logs/agents.log`), e no fim o devolve ao servidor de desenvolvimento. Não o rode com outra coisa em andamento no contêiner `agents`, que o reinício a encerra.
+O que o script faz, inclusive a troca do servidor do `agents` por um com o modelo falso, está no `docs/lld.md`, "Testes" e "Agentes no ambiente local". O log do `agents` de teste fica em `.ci-logs/agents.log`. Não o rode com outra coisa em andamento no contêiner `agents`, que o reinício a encerra.
 
 ## Práticas de código
 

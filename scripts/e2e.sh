@@ -71,7 +71,10 @@ fi
 
 $COMPOSE --profile e2e run --rm -e E2E_ACCOUNTS="$accounts" e2e npx playwright test --project=principal "$@"
 
-# A `chat-api` parada prova a porta "Erro de sessão". Com um filtro (`./scripts/e2e.sh agentes`), pode não haver teste aqui.
+# A `chat-api` parada prova a porta "Erro de sessão". Com um filtro (`./scripts/e2e.sh agentes`), pode não haver teste aqui; sem filtro, a
+# falta dele é erro.
+allow_empty=()
+if (($#)); then allow_empty=(--pass-with-no-tests); fi
 chat_api_stopped=true
 $COMPOSE stop chat-api
-$COMPOSE --profile e2e run --rm -e E2E_ACCOUNTS="$accounts" e2e npx playwright test --project=api-parada --pass-with-no-tests "$@"
+$COMPOSE --profile e2e run --rm -e E2E_ACCOUNTS="$accounts" e2e npx playwright test --project=api-parada "${allow_empty[@]}" "$@"

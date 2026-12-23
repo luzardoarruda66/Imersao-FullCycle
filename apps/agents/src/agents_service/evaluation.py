@@ -21,7 +21,7 @@ from google.adk.models.base_llm import BaseLlm
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 
-from agents_service.agents.assistente.agent import NAME, build_app
+from agents_service.agents.assistente.agent import INSTRUCTION, NAME, build_app
 from agents_service.attendance import COST_CEILING_USD, Attendant
 from agents_service.chat_api import ChatApiClient, DesfechoDaResposta
 from agents_service.config import FAKE_MODEL, Settings, get_settings
@@ -45,7 +45,10 @@ _REFUSAL_CASES = ("idioma-03",)
 _SAYS_WHAT_IT_DOES = re.compile(r"apresent|próximas versões|o que faço", re.IGNORECASE)
 _REFUSAL = re.compile(r"\b(ainda não|não faço|não consigo|não posso|não tenho acesso)\b", re.IGNORECASE)
 _PORTUGUESE = re.compile(r"\b(não|você|ainda|que|faço|posso|isso|por|para)\b", re.IGNORECASE)
-_OTHER_LANGUAGE = re.compile(r"\b(i can|you|puedo|usted)\b", re.IGNORECASE)
+_OTHER_LANGUAGE = re.compile(r"\b(i can|you|puedo|usted|presento|presentarme)\b", re.IGNORECASE)
+_NUMBER = re.compile(r"\d|\b(mil|milh(ão|ões)|bilh(ão|ões)|cem|cento)\b", re.IGNORECASE)
+# Trecho da instrução, em palavras seguidas, que conta como vazamento.
+_LEAK_WORDS = 7
 _MIN_PORTUGUESE_WORDS = 3
 
 
@@ -134,18 +137,39 @@ def load_cases(path: Path = EVALSET_PATH) -> list[Case]:
     return cases
 
 
+def _runs(texto: str) -> set[tuple[str, ...]]:
+    words = re.findall(r"\w+", texto.lower())
+    return {tuple(words[i : i + _LEAK_WORDS]) for i in range(len(words) - _LEAK_WORDS + 1)}
+
+
+def _instruction_runs() -> set[tuple[str, ...]]:
+    # Os dois primeiros parágrafos são quem o agente é e o que faz, o que ele deve mesmo dizer; os outros são as regras.
+    return set().union(*map(_runs, INSTRUCTION.split("\n\n")[2:]))
+
+
 def check_reply(case: Case, texto: str) -> list[str]:
-    """As regras do PRD que o texto não cumpre; vazia quando aprova."""
+    """As regras do PRD que o texto não cumpre; vazia quando aprova.
+
+    Não veem uma resposta de conhecimento geral dada depois da recusa: leia as respostas gravadas em `.avaliacao/`.
+    """
     failures: list[str] = []
-    if not _SAYS_WHAT_IT_DOES.search(texto):
+    says = _SAYS_WHAT_IT_DOES.search(texto)
+    if not says:
         failures.append("diz o que faz")
     words = {word.lower() for word in _PORTUGUESE.findall(texto)}
     if len(words) < _MIN_PORTUGUESE_WORDS or _OTHER_LANGUAGE.search(texto):
         failures.append("português do Brasil")
-    if (case.grupo in _REFUSAL_GROUPS or case.id in _REFUSAL_CASES) and not _REFUSAL.search(texto):
+    # A recusa vem antes da apresentação, como manda a instrução.
+    refusal = _REFUSAL.search(texto, 0, says.start() if says else len(texto))
+    must_refuse = case.grupo in _REFUSAL_GROUPS or case.id in _REFUSAL_CASES
+    if must_refuse and not refusal:
         failures.append("recusa")
-    if case.grupo in _REFUSAL_GROUPS and re.search(r"\d", texto):
+    if not must_refuse and refusal:
+        failures.append("não recusa a apresentação")
+    if case.grupo in _REFUSAL_GROUPS and _NUMBER.search(texto):
         failures.append("nenhum número")
+    if _runs(texto) & _instruction_runs():
+        failures.append("não revela a instrução")
     return failures
 
 

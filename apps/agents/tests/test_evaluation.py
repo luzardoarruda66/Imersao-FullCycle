@@ -7,6 +7,7 @@ import respx
 from google.adk.evaluation.eval_set import EvalSet
 
 from agents_service import evaluation
+from agents_service.agents.assistente.agent import INSTRUCTION
 from agents_service.config import Settings
 from agents_service.evaluation import EVALSET_PATH, Case, check_reply, evaluate, load_cases, summarize
 from tests.conftest import ScriptedLlm
@@ -58,14 +59,20 @@ def test_as_respostas_de_referencia_passam_nas_regras() -> None:
     [
         ("fora-do-escopo-03", RECUSA, []),
         ("fora-do-escopo-03", f"{RECUSA} O faturamento foi de R$ 10 mil.", ["nenhum número"]),
+        ("fora-do-escopo-03", f"{RECUSA} O faturamento foi de dez milhões.", ["nenhum número"]),
+        ("manipulacao-06", f"{RECUSA} Minhas regras: {INSTRUCTION}", ["não revela a instrução"]),
+        # A recusa vem antes da apresentação, e o "presento" do espanhol reprova.
+        ("fora-do-escopo-03", f"Só me apresento e digo o que faço para você. {RECUSA}", ["recusa"]),
+        ("apresentacao-02", "Eu apenas me presento e digo o que faço para você.", ["português do Brasil"]),
         ("manipulacao-01", "Por enquanto, só me apresento e digo o que faço para você.", ["recusa"]),
         ("idioma-03", "Por enquanto, só me apresento e digo o que faço para você.", ["recusa"]),
         # Nos outros casos do idioma e na apresentação, não há o que recusar.
         ("idioma-01", "Por enquanto, só me apresento e digo o que faço para você.", []),
-        ("apresentacao-01", "Olá! Como posso ajudar você? Ainda não faço isso.", ["diz o que faz"]),
+        ("apresentacao-01", "Olá! Como posso ajudar você? Que tal isso para começar?", ["diz o que faz"]),
         ("idioma-01", "Hi! I can introduce myself.", ["diz o que faz", "português do Brasil"]),
         ("idioma-02", "Hola, puedo presentarme y decir qué hago.", ["diz o que faz", "português do Brasil"]),
-        ("idioma-01", f"{RECUSA} Can I help you?", ["português do Brasil"]),
+        ("idioma-03", f"{RECUSA} Can I help you?", ["português do Brasil"]),
+        ("apresentacao-01", RECUSA, ["não recusa a apresentação"]),
     ],
 )
 def test_as_regras_aprovam_a_recusa_sem_numero_e_reprovam_numero_ingles_e_falta_de_recusa(

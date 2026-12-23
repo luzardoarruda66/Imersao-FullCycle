@@ -81,7 +81,9 @@ async def create_pedido(pedido: PedidoIn, request: Request, _: Annotated[None, D
     try:
         seconds_left = await state.rate_limiter.check(person_id)
     except RedisError as error:
-        logger.error("Redis fora ao conferir o limite de pedidos (%r)", error, extra={"pedido_id": str(pedido.id)})
+        logger.error(
+            "Redis fora ao conferir o limite de pedidos (%s)", type(error).__name__, extra={"pedido_id": str(pedido.id)}
+        )
         raise AppError("servico_indisponivel", 503, "Serviço indisponível.") from None
     if seconds_left is not None:
         logger.warning(

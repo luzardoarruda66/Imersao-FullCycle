@@ -8,11 +8,18 @@ from dataclasses import dataclass
 from typing import Any, Literal
 from uuid import UUID
 
+import httpx
 from google.adk.runners import Runner
 from google.genai import types
 from litellm.exceptions import Timeout as LiteLlmTimeout
 
-from agents_service.chat_api import MESSAGE_TEXT_MAX, ChatApiClient, ChatApiError, DesfechoDaResposta
+from agents_service.chat_api import (
+    BOT_ROUTE_TIMEOUT_S,
+    MESSAGE_TEXT_MAX,
+    ChatApiClient,
+    ChatApiError,
+    DesfechoDaResposta,
+)
 from agents_service.config import FAKE_MODEL
 from agents_service.models import MODEL_TIMEOUT_S, UnknownPrice, request_cost
 from agents_service.pedidos import PedidoIn
@@ -22,6 +29,12 @@ COST_CEILING_USD = 0.01
 # O texto de "não consegui atender", o mesmo para erro, tempo esgotado, resposta vazia e teto. Segue o parágrafo do
 # frame "Agente não conseguiu" (`196:51781`), sem o "resumo", que é de outro agente.
 FAILED_REPLY = "Não consegui atender a este pedido agora. Tente de novo em instantes."
+
+# Gravação da resposta: a primeira tentativa e mais duas, com espera de 1 s e 2 s, só em falha de rede ou 5xx.
+REPLY_ATTEMPTS = 3
+REPLY_RETRY_WAIT_S = 1.0
+# Na parada, quanto se espera pelos atendimentos em andamento: a chamada ao modelo e uma gravação.
+SHUTDOWN_GRACE_S = MODEL_TIMEOUT_S + BOT_ROUTE_TIMEOUT_S
 
 # O desfecho do atendimento, que vai para o log.
 DesfechoDoPedido = DesfechoDaResposta | Literal["descartado", "nao_gravado"]
@@ -69,12 +82,14 @@ class Attendant:
         model_name: str,
         cost_of: Callable[[str, int, int], float] = request_cost,
         model_timeout_s: float = MODEL_TIMEOUT_S,
+        reply_retry_wait_s: float = REPLY_RETRY_WAIT_S,
     ) -> None:
         self._runners = runners
         self._chat_api = chat_api
         self._model_name = model_name
         self._cost_of = cost_of
         self._model_timeout_s = model_timeout_s
+        self._reply_retry_wait_s = reply_retry_wait_s
         self._in_progress: set[UUID] = set()
 
     def knows(self, agente: str) -> bool:
@@ -107,7 +122,7 @@ class Attendant:
         desfecho: DesfechoDaResposta = "respondido" if answer.motivo is None else "falhou"
         texto = answer.texto[:MESSAGE_TEXT_MAX] if answer.motivo is None else FAILED_REPLY
         try:
-            await self._chat_api.post_reply(str(pedido.id), texto, desfecho)
+            await self._post_reply(pedido, texto, desfecho)
         except ChatApiError as error:
             if error.status == 409 and error.code == "pedido_encerrado":
                 return Outcome("descartado", None, answer.custo_usd)
@@ -116,6 +131,19 @@ class Attendant:
             self._log_failure("Falha ao gravar a resposta", pedido, error)
             return Outcome("nao_gravado", None, answer.custo_usd)
         return Outcome(desfecho, answer.motivo, answer.custo_usd)
+
+    async def _post_reply(self, pedido: PedidoIn, texto: str, desfecho: DesfechoDaResposta) -> None:
+        """Grava com nova tentativa na falha passageira.
+
+        Repetir é seguro: se a primeira gravou e só a resposta dela se perdeu, a API do chat devolve a mesma mensagem.
+        """
+        for attempt in range(1, REPLY_ATTEMPTS + 1):
+            try:
+                return await self._chat_api.post_reply(str(pedido.id), texto, desfecho)
+            except (ChatApiError, httpx.TransportError) as error:
+                if attempt == REPLY_ATTEMPTS or (isinstance(error, ChatApiError) and error.status < 500):
+                    raise
+            await asyncio.sleep(self._reply_retry_wait_s * 2 ** (attempt - 1))
 
     async def _answer(self, pedido: PedidoIn) -> _Answer:
         try:
@@ -199,7 +227,7 @@ class Attendant:
 
 
 class Dispatcher:
-    """Os atendimentos em segundo plano: o `lifespan` cancela os que estão em andamento, e os testes esperam."""
+    """Os atendimentos em segundo plano: o `lifespan` espera os que estão em andamento até um prazo."""
 
     def __init__(self) -> None:
         self._tasks: set[asyncio.Task[Any]] = set()
@@ -218,7 +246,10 @@ class Dispatcher:
         while self._tasks:
             await asyncio.gather(*self._tasks, return_exceptions=True)
 
-    async def cancel_all(self) -> None:
+    async def stop(self, grace_s: float) -> None:
+        """Espera os atendimentos por até `grace_s` e cancela os que sobrarem."""
+        if self._tasks:
+            await asyncio.wait(self._tasks, timeout=grace_s)
         for task in self._tasks:
             task.cancel()
         await self.drain()

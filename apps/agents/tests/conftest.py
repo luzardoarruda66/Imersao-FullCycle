@@ -18,7 +18,7 @@ from agents_service.logs import SILENCED_LOGGERS, TYPE_ONLY_LOGGERS
 
 CHAT_API_URL = "http://chat-api:3001"
 BOT_TOKEN = "bot-token-de-teste-com-mais-de-32-caracteres"
-SERVICE_TOKEN = "service-token-de-teste"
+SERVICE_TOKEN = "service-token-de-teste-com-mais-de-32-caracteres"
 
 
 @pytest.fixture(autouse=True)

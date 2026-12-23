@@ -12,7 +12,7 @@ from google.adk.sessions import InMemorySessionService
 from pydantic import BaseModel
 
 from agents_service import rate_limit
-from agents_service.attendance import Attendant, Dispatcher
+from agents_service.attendance import SHUTDOWN_GRACE_S, Attendant, Dispatcher
 from agents_service.catalog import APP_BUILDERS, CATALOG
 from agents_service.chat_api import ChatApiClient
 from agents_service.config import get_settings
@@ -58,8 +58,8 @@ def _lifespan(now: Callable[[], float]) -> Callable[[FastAPI], Any]:
             registration.cancel()
             with suppress(asyncio.CancelledError):
                 await registration
-            # O pedido cancelado expira pela validade na API do chat.
-            await dispatcher.cancel_all()
+            # O pedido que passar do prazo é cancelado e expira pela validade na API do chat.
+            await dispatcher.stop(SHUTDOWN_GRACE_S)
             for runner in runners.values():
                 await runner.close()
             await redis.aclose()

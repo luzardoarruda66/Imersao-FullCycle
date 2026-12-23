@@ -187,15 +187,29 @@ describe('Pedido na mensagem (e2e)', () => {
       expect((await requests()).map((r) => r.id)).toEqual([res.body.pedidos[0].id]);
     });
 
-    it('o reenvio devolve as listas vazias sem pedido novo', async () => {
+    it('o reenvio devolve os pedidos ainda abertos, sem criar outro', async () => {
       const id = await channel(ana, 'geral', 'publico');
       const envio = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
-      const first = await send(ana, id, '@relatorio @assistente', envio);
-      const again = await send(ana, id, '@relatorio @assistente', envio);
+      const first = await send(ana, id, '@relatorio @vendas @assistente', envio);
+      const again = await send(ana, id, '@relatorio @vendas @assistente', envio);
       expect(again.status).toBe(201);
-      expect(again.body).toMatchObject({ id: first.body.id, pedidos: [], agentes_desconectados: [] });
-      expect(again.body.mencoes).toEqual(first.body.mencoes);
-      expect(await requests()).toHaveLength(1);
+      expect(again.body).toMatchObject({ id: first.body.id, agentes_desconectados: [] });
+      expect(again.body.pedidos).toEqual(first.body.pedidos);
+      expect(again.body.pedidos).toHaveLength(2);
+      expect(again.body.mencoes).toEqual(expect.arrayContaining(first.body.mencoes));
+      expect(await requests()).toHaveLength(2);
+    });
+
+    it('o reenvio não devolve o pedido já encerrado nem o vencido', async () => {
+      const id = await channel(ana, 'geral', 'publico');
+      const envio = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
+      const first = await send(ana, id, '@vendas @assistente', envio);
+      const [vendas, assistente] = first.body.pedidos as { id: string }[];
+      expect((await refuse(ana, vendas!.id)).status).toBe(204);
+      expect((await send(ana, id, '@vendas @assistente', envio)).body.pedidos.map((p: { id: string }) => p.id)).toEqual([assistente!.id]);
+
+      t.clock.advance(new Date(first.body.criada_em).getTime() + AGENT_REQUEST_VALIDITY_MS - t.clock.now());
+      expect((await send(ana, id, '@vendas @assistente', envio)).body.pedidos).toEqual([]);
     });
 
     it('mencoes traz o bot no envio, no histórico e no evento', async () => {

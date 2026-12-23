@@ -91,6 +91,53 @@ describe('Desconexão no meio do pedido (e2e)', () => {
     return { publico, direta, requests: [first, second, third] };
   };
 
+  describe('ordem das travas dos pedidos', () => {
+    /** Dois pedidos vencidos na mesma conversa, gravados com o de id maior primeiro: a ordem física contraria a dos ids. */
+    const twoExpired = async () => {
+      const conversa = await channel();
+      const { mensagem } = await openRequest(ana, conversa);
+      const outra = (await send(ana, conversa, 'outra')).body.id as string;
+      await t.dataSource.query(`DELETE FROM agent_requests`);
+      const low = '0190a1b2-c3d4-7e5f-8a9b-000000000001';
+      const high = '0190a1b2-c3d4-7e5f-8a9b-000000000002';
+      const createdAt = new Date(t.clock.now() - AGENT_REQUEST_VALIDITY_MS - 60_000);
+      for (const [id, message] of [[high, mensagem], [low, outra]]) {
+        await t.dataSource.query(
+          `INSERT INTO agent_requests (id, message_id, bot_id, requester_id, conversation_id, created_at) VALUES ($1, $2, $3, $4, $5, $6)`,
+          [id, message, assistente, ana.id, conversa, createdAt],
+        );
+      }
+      return { conversa, low, high };
+    };
+
+    it.each([
+      ['a leitura da conversa', (conversa: string) => as(t, ana.sid).get(`/v1/conversas/${conversa}`)],
+      ['a desconexão', () => disconnect()],
+    ])('%s trava os pedidos em ordem de id', async (_, act) => {
+      const { conversa, low, high } = await twoExpired();
+      const holder = t.dataSource.createQueryRunner();
+      try {
+        await holder.startTransaction();
+        await holder.query(`SELECT 1 FROM agent_requests WHERE id = $1 FOR UPDATE`, [low]);
+        const running = act(conversa).then((res) => res.status);
+        // Espera até a operação parar na trava do primeiro pedido.
+        await vi.waitFor(async () => {
+          const [row] = await t.dataSource.query(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`);
+          expect(row.n).toBeGreaterThan(0);
+        }, 5000);
+        // Quem espera o de id menor ainda não pode segurar o maior: seria a metade de um impasse.
+        await expect(holder.query(`SELECT 1 FROM agent_requests WHERE id = $1 FOR UPDATE NOWAIT`, [high])).resolves.toHaveLength(1);
+        await holder.commitTransaction();
+        expect(await running).toBe(200);
+        expect((await requestRow(low)).state).toBe('expirado');
+        expect((await requestRow(high)).state).toBe('expirado');
+      } finally {
+        if (holder.isTransactionActive) await holder.rollbackTransaction();
+        await holder.release();
+      }
+    });
+  });
+
   describe('gravação', () => {
     it('desconectar cancela os pedidos abertos e o bot avisa citando cada pedido', async () => {
       const { requests } = await scenario();

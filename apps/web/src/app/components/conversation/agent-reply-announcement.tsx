@@ -5,7 +5,8 @@ export interface ReplyAnnouncement {
 }
 
 /**
- * Anuncia ao leitor de tela que a resposta do agente chegou ("Assistente respondeu."), sem texto visível. Como no
+ * Anuncia ao leitor de tela que o agente escreveu na conversa ("Nova mensagem de Assistente."), sem texto visível. O
+ * texto não diz "respondeu": a mensagem também pode ser o "não consegui" ou o aviso de desconexão. Como no
  * `TypingIndicator`, a região educada fica sempre no DOM. A `key` troca o nó a cada resposta: o mesmo texto no mesmo nó
  * não mudaria a região, e a segunda resposta seguida não seria anunciada.
  */

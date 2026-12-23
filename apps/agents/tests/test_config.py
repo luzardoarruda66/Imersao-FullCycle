@@ -58,8 +58,9 @@ def test_a_chave_e_secret_str(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.bot_token.get_secret_value() not in repr(settings)
 
 
-def test_bot_token_curto_e_recusado(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("BOT_TOKEN", "curto")
+@pytest.mark.parametrize("variavel", ["BOT_TOKEN", "SERVICE_TOKEN"])
+def test_token_com_menos_de_32_caracteres_e_recusado(monkeypatch: pytest.MonkeyPatch, variavel: str) -> None:
+    monkeypatch.setenv(variavel, "x" * 31)
 
-    with pytest.raises(ValidationError, match="bot_token"):
+    with pytest.raises(ValidationError, match=variavel.lower()):
         Settings()  # type: ignore[call-arg]

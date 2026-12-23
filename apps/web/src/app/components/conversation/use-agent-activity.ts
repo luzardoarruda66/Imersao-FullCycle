@@ -6,7 +6,7 @@ import { getRealtimeClient } from "@/lib/realtime/realtime";
 
 /**
  * A atividade dos agentes na conversa aberta (LLD, "Agentes no cliente"): o texto do indicador e o anúncio da última
- * resposta. Os eventos do indicador são acompanhados pela casca (`SidebarAgents`); aqui entram a leitura e o prazo.
+ * mensagem do bot. Os eventos do indicador são acompanhados pela casca (`SidebarAgents`); aqui entram a leitura e o prazo.
  */
 export function useAgentActivity(conversationId: string, reading: RespondingAgent[] | undefined) {
   const text = useRespondingText(conversationId);
@@ -33,7 +33,7 @@ export function useAgentActivity(conversationId: string, reading: RespondingAgen
   useEffect(
     () =>
       getRealtimeClient().subscribe("mensagem_criada", ({ dados: { conversa_id, mensagem } }) => {
-        if (conversa_id === conversationId && mensagem.autor.bot) setReply({ id: mensagem.id, text: `${mensagem.autor.nome} respondeu.` });
+        if (conversa_id === conversationId && mensagem.autor.bot) setReply({ id: mensagem.id, text: `Nova mensagem de ${mensagem.autor.nome}.` });
       }),
     [conversationId],
   );

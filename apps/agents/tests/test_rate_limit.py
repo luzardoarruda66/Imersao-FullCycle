@@ -1,4 +1,6 @@
 import fakeredis
+import pytest
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 from agents_service.rate_limit import REDIS_TIMEOUT_S, REQUESTS_PER_MINUTE, RateLimiter, create_redis
 
@@ -39,6 +41,19 @@ async def test_o_ttl_nao_renova_a_cada_contagem() -> None:
     await limiter.check("ana")
 
     assert await redis.ttl(key) <= 30
+
+
+async def test_a_contagem_nunca_fica_sem_prazo(monkeypatch: pytest.MonkeyPatch) -> None:
+    redis = fakeredis.FakeAsyncRedis()
+
+    async def broken(*_: object, **__: object) -> None:
+        raise RedisConnectionError("caiu depois do INCR")
+
+    # Um comando à parte para o prazo poderia falhar sozinho: a contagem e o prazo saem juntos.
+    monkeypatch.setattr(redis, "expire", broken)
+    await RateLimiter(redis, now=lambda: MINUTE_START).check("ana")
+
+    assert 0 < await redis.ttl(f"pedidos:ana:{int(MINUTE_START) // 60}") <= 60
 
 
 async def test_o_cliente_do_redis_desiste_em_um_segundo() -> None:

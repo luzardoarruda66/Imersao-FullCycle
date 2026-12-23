@@ -41,7 +41,10 @@ async def attendant(
     runner = Runner(app=build_app(model), session_service=InMemorySessionService())
     client = ChatApiClient(CHAT_API_URL, BOT_TOKEN)
     try:
-        yield Attendant({"assistente": runner}, client, model_name, cost_of, model_timeout_s), runner
+        yield (
+            Attendant({"assistente": runner}, client, model_name, cost_of, model_timeout_s, reply_retry_wait_s=0),
+            runner,
+        )
     finally:
         await runner.close()
         await client.aclose()

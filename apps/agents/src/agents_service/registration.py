@@ -42,7 +42,7 @@ async def register_until_done(
             level = logging.ERROR if 400 <= error.status < 500 else logging.WARNING
             logger.log(level, "Registro do catálogo falhou (%s); nova tentativa em %s s", error, delay)
         except httpx.HTTPError as error:
-            logger.warning("Registro do catálogo falhou (%r); nova tentativa em %s s", error, delay)
+            logger.warning("Registro do catálogo falhou (%s); nova tentativa em %s s", type(error).__name__, delay)
         else:
             readiness.mark_ready()
             logger.info("Catálogo registrado na API do chat: %s", ", ".join(entry.id for entry in catalog))

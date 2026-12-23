@@ -100,6 +100,22 @@ export class AgentRequestsService {
     return opened.map(({ id, bot }) => ({ id, agente: { id: bot.id, nome: bot.nome, usuario: bot.usuario, catalogo_id: bot.catalogoId } }));
   }
 
+  /**
+   * Os pedidos da mensagem que ainda esperam atendimento, na ordem em que foram abertos: o reenvio os devolve, para o
+   * pedido cuja resposta do envio se perdeu ainda ser disparado.
+   */
+  async stillOpenOf(messageId: string): Promise<OpenedRequest[]> {
+    const validFrom = new Date(this.clock.now() - AGENT_REQUEST_VALIDITY_MS);
+    const rows = await this.dataSource.query<{ id: string; bot_id: string; name: string; username: string; agent_id: string }[]>(
+      `SELECT r.id, r.bot_id, b.name, b.username, b.agent_id
+         FROM agent_requests r JOIN people b ON b.id = r.bot_id
+        WHERE r.message_id = $1 AND r.state = 'aberto' AND r.created_at > $2
+        ORDER BY r.id`,
+      [messageId, validFrom],
+    );
+    return rows.map((row) => ({ id: row.id, agente: { id: row.bot_id, nome: row.name, usuario: row.username, catalogo_id: row.agent_id } }));
+  }
+
   /** A recusa pelo cliente de quem pediu: o disparo não chegou ao Serviço de agentes, ou bateu no limite. */
   async refuse(requesterId: string, id: string, reason: RefusalReason): Promise<void> {
     if (!UUID.test(id)) throw requestNotFound();
@@ -125,6 +141,8 @@ export class AgentRequestsService {
     if (botIds.length === 0) return { cancelled: [], expired: [] };
     const now = new Date(this.clock.now());
     const validFrom = new Date(now.getTime() - AGENT_REQUEST_VALIDITY_MS);
+    // Em ordem de id, como `respondingIn`: sem isso, a ordem das travas seria a do plano de cada consulta.
+    await manager.query(`SELECT 1 FROM agent_requests WHERE bot_id = ANY($1::uuid[]) AND state = 'aberto' ORDER BY id FOR UPDATE`, [botIds]);
     const expired = rowsOf<StoppedRow>(
       await manager.query(
         `UPDATE agent_requests r SET state = 'expirado', closed_at = $2, updated_at = $2
@@ -155,16 +173,20 @@ export class AgentRequestsService {
 
   /**
    * Os agentes que respondem na conversa, do pedido mais antigo ao mais novo. Antes de ler, grava `expirado` nos
-   * abertos vencidos da conversa e publica o falso deles, para a lista nunca trazer pedido vencido.
+   * abertos vencidos da conversa e publica o falso deles, para a lista nunca trazer pedido vencido. As linhas são
+   * travadas em ordem de id, como na desconexão, para as duas nunca se esperarem em ciclo.
    */
   async respondingIn(conversationId: string): Promise<RespondingAgent[]> {
     const now = new Date(this.clock.now());
     const validFrom = new Date(now.getTime() - AGENT_REQUEST_VALIDITY_MS);
     const expired = rowsOf<StoppedRow>(
       await this.dataSource.query(
-        `UPDATE agent_requests r SET state = 'expirado', closed_at = $2, updated_at = $2
-           FROM people b
-          WHERE b.id = r.bot_id AND r.conversation_id = $1 AND r.state = 'aberto' AND r.created_at <= $3
+        `WITH expired AS MATERIALIZED (
+           SELECT id FROM agent_requests WHERE conversation_id = $1 AND state = 'aberto' AND created_at <= $3 ORDER BY id FOR UPDATE
+         )
+         UPDATE agent_requests r SET state = 'expirado', closed_at = $2, updated_at = $2
+           FROM people b, expired e
+          WHERE b.id = r.bot_id AND r.id = e.id
           RETURNING ${STOPPED_COLUMNS}`,
         [conversationId, now, validFrom],
       ),

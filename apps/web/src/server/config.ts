@@ -9,7 +9,7 @@ const schema = z.object({
   // Endereço do Serviço de agentes entre contêineres (`http://agents:3002` no Compose), para onde o envio dispara os pedidos.
   AGENTS_URL: z.url(),
   // Credencial de serviço do BFF no Serviço de agentes (`Authorization: Bearer`); o mesmo valor do `agents`.
-  SERVICE_TOKEN: z.string().min(1),
+  SERVICE_TOKEN: z.string().min(32),
 });
 
 const parsed = schema.safeParse({

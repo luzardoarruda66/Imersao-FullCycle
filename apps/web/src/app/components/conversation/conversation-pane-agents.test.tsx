@@ -44,7 +44,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const assistente = { id: "b1", nome: "Assistente", usuario: "assistente" };
 const ana = { id: "p1", nome: "Ana", usuario: "ana" };
 const TYPING = "Assistente está digitando…";
-const REPLIED = "Assistente respondeu.";
+const REPLIED = "Nova mensagem de Assistente.";
 
 const message = (id: string, autor: ChatMessage["autor"], minute: number, conversa = "c1"): ChatMessage => ({
   id,
@@ -278,7 +278,7 @@ describe("ConversationPane: anúncios do agente", () => {
     expect(await screen.findByText("texto m3")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Carregar mensagens anteriores" }));
     expect(await screen.findByText("texto m0")).toBeInTheDocument();
-    expect(screen.queryByText(/respondeu\.$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Nova mensagem de/)).not.toBeInTheDocument();
   });
 
   it("anuncia cada resposta, também duas seguidas do mesmo agente", () => {

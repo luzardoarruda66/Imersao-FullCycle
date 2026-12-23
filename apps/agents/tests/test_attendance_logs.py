@@ -4,6 +4,7 @@ import httpx
 import pytest
 import respx
 
+from agents_service.attendance import REPLY_ATTEMPTS
 from agents_service.logs import configure_logging
 from tests.conftest import ScriptedLlm
 from tests.support import TEXTO_DO_PEDIDO, attendant, pedido
@@ -97,7 +98,7 @@ async def test_pedido_encerrado_vira_descartado_e_erro_da_api_vira_nao_gravado(
     level: int,
 ) -> None:
     caplog.set_level(logging.INFO)
-    chat_api["resposta"].mock(side_effect=[response])
+    chat_api["resposta"].mock(side_effect=[response] * REPLY_ATTEMPTS)
 
     async with attendant(ScriptedLlm(reply=RESPOSTA)) as (service, _):
         await service.attend(pedido())

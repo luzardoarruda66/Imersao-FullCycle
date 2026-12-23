@@ -9,7 +9,7 @@ import respx
 from google.genai import types
 
 from agents_service.agents.assistente.agent import INSTRUCTION
-from agents_service.attendance import COST_CEILING_USD, FAILED_REPLY
+from agents_service.attendance import COST_CEILING_USD, FAILED_REPLY, REPLY_ATTEMPTS, Dispatcher
 from agents_service.chat_api import MESSAGE_TEXT_MAX
 from agents_service.models import ECHO_REPLY, EchoLlm, UnknownPrice, request_cost
 from tests.conftest import BOT_TOKEN, ScriptedLlm
@@ -236,5 +236,62 @@ async def test_pedido_cancelado_na_parada_tambem_registra_o_fim(caplog: pytest.L
         with pytest.raises(asyncio.CancelledError):
             await task
 
+    [line] = [record for record in caplog.records if hasattr(record, "desfecho")]
+    assert line.__dict__["desfecho"] == "nao_gravado"
+
+
+@pytest.mark.parametrize("falha", [httpx.Response(502), httpx.ConnectError("fora"), httpx.ReadTimeout("demorou")])
+async def test_falha_passageira_da_gravacao_tenta_de_novo_sem_chamar_o_modelo_outra_vez(
+    chat_api: respx.MockRouter, falha: httpx.Response | Exception
+) -> None:
+    chat_api["resposta"].mock(side_effect=[falha, falha, httpx.Response(201, json={})])
+    model = ScriptedLlm(reply="Olá!")
+
+    async with attendant(model) as (service, _):
+        outcome = await service.attend(pedido())
+
+    assert outcome.desfecho == "respondido"
+    assert len(model.requests) == 1
+    bodies = [json.loads(call.request.content) for call in chat_api["resposta"].calls]
+    assert bodies == [{"texto": "Olá!", "desfecho": "respondido"}] * 3
+
+
+async def test_a_gravacao_desiste_depois_das_tentativas(chat_api: respx.MockRouter) -> None:
+    chat_api["resposta"].mock(return_value=httpx.Response(503))
+
+    async with attendant(ScriptedLlm()) as (service, _):
+        outcome = await service.attend(pedido())
+
+    assert outcome.desfecho == "nao_gravado"
+    assert chat_api["resposta"].call_count == REPLY_ATTEMPTS == 3
+
+
+async def test_erro_4xx_da_gravacao_nao_tenta_de_novo(chat_api: respx.MockRouter) -> None:
+    chat_api["resposta"].mock(return_value=httpx.Response(401))
+
+    async with attendant(ScriptedLlm()) as (service, _):
+        outcome = await service.attend(pedido())
+
+    assert outcome.desfecho == "nao_gravado"
+    assert chat_api["resposta"].call_count == 1
+
+
+async def test_a_parada_espera_o_atendimento_em_andamento_ate_o_prazo(chat_api: respx.MockRouter) -> None:
+    async with attendant(ScriptedLlm(delay_s=0.05)) as (service, _):
+        dispatcher = Dispatcher()
+        dispatcher.submit(service.attend(pedido()))
+        await dispatcher.stop(grace_s=5)
+    assert chat_api["resposta"].call_count == 1
+
+
+async def test_a_parada_cancela_o_que_passa_do_prazo(
+    chat_api: respx.MockRouter, caplog: pytest.LogCaptureFixture
+) -> None:
+    async with attendant(ScriptedLlm(delay_s=30)) as (service, _):
+        dispatcher = Dispatcher()
+        dispatcher.submit(service.attend(pedido()))
+        await dispatcher.stop(grace_s=0.05)
+
+    assert chat_api["resposta"].call_count == 0
     [line] = [record for record in caplog.records if hasattr(record, "desfecho")]
     assert line.__dict__["desfecho"] == "nao_gravado"

@@ -25,9 +25,11 @@ class RateLimiter:
         """
         now = int(self._now())
         key = f"pedidos:{person_id}:{now // WINDOW_S}"
-        count = await self._redis.incr(key)
-        if count == 1:
-            await self._redis.expire(key, WINDOW_S)
+        # Numa transação só, para a contagem nunca ficar sem prazo: o `SET NX` cria a chave com ele; o `INCR` o mantém.
+        async with self._redis.pipeline(transaction=True) as pipe:
+            pipe.set(key, 0, ex=WINDOW_S, nx=True)
+            pipe.incr(key)
+            _, count = await pipe.execute()
         if count > REQUESTS_PER_MINUTE:
             return WINDOW_S - now % WINDOW_S
         return None

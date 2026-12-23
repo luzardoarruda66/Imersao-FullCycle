@@ -1,6 +1,6 @@
 # LLD — Full Cycle Chat
 
-2026-12-22 · Luiz Carlos · Status: rascunho · HLD: [hld.md](hld.md)
+2026-12-23 · Luiz Carlos · Status: rascunho · HLD: [hld.md](hld.md)
 
 **Onde mora cada fato**
 
@@ -147,7 +147,7 @@ operação "Somar custo", `planejada`.
 
 | Operação | Recebe | Devolve | Garante |
 | --- | --- | --- | --- |
-| Conferir e contar pedido | Pessoa | Permitido, ou negado com os segundos até a virada da janela | Nega acima do `limite de pedidos por pessoa`. Janela fixa de um minuto: `INCR` na chave da pessoa e do minuto (`pedidos:<id da pessoa>:<minuto desde a época>`), com `EXPIRE` de 60 s na primeira contagem. O pedido negado também conta. Os segundos restantes vão de 1 a 60, até o fim do minuto corrente |
+| Conferir e contar pedido | Pessoa | Permitido, ou negado com os segundos até a virada da janela | Nega acima do `limite de pedidos por pessoa`. Janela fixa de um minuto: numa transação só, a chave da pessoa e do minuto (`pedidos:<id da pessoa>:<minuto desde a época>`) nasce com prazo de 60 s (`SET NX EX`) e é somada (`INCR`), para a contagem nunca ficar sem prazo. O pedido negado também conta. Os segundos restantes vão de 1 a 60, até o fim do minuto corrente |
 | Somar custo | Pedido e custo | Se o teto foi atingido | Compara com o `teto de custo por pedido`. O pedido comum faz uma chamada só ao modelo, e o teto é conferido em memória, sem o Redis; a operação entra com os pedidos de mais de uma chamada |
 
 Com o Redis fora, as operações de contadores falham e o pedido é recusado (HLD, seção 8, "Erros,
@@ -198,7 +198,8 @@ disparo ao Serviço de agentes`.
 - **Credenciais de bot e de serviço (F1-08, `existe`):** segredos compartilhados, enviados no
   `Authorization: Bearer` e comparados em tempo constante.
   - *Credencial de serviço* (`SERVICE_TOKEN`): o BFF a apresenta ao Serviço de agentes, que recusa
-    qualquer outra chamada com `credencial_invalida` (401).
+    qualquer outra chamada com `credencial_invalida` (401). Tem no mínimo 32 caracteres, como a de
+    bot, porque é a única barreira da rota que gasta o modelo.
   - *Credencial de bot* (`BOT_TOKEN`): uma por processo, e não por agente (o Serviço de agentes; o
     Worker ganha a dele na FD-05). Um guard de bot da API do chat, separado da sessão, cobre só as
     rotas `/v1/bot/`, e a sessão não abre nenhuma delas. O processo não escolhe em nome de qual
@@ -276,6 +277,9 @@ disparo ao Serviço de agentes`.
     `FOR UPDATE`: a resposta do bot, que já segura o pedido, grava uma mensagem com chave estrangeira
     para a linha dele e não pode esperar por quem vai cancelar esse pedido. Dois registros ao mesmo
     tempo são serializados por um `pg_advisory_xact_lock`.
+  - *Pedidos* em ordem de id quando são vários: a desconexão e a leitura da conversa, que grava os
+    vencidos, alcançam as mesmas linhas por índices diferentes, e sem a ordem a trava seguiria o
+    plano de cada consulta.
   - *Mensagens* antes dos contadores: a desconexão grava todos os avisos e ações e só depois soma as
     não lidas, porque citar trava a mensagem do pedido, e a exclusão e a edição travam a mensagem
     antes dos contadores.
@@ -328,6 +332,13 @@ chamou publica os eventos depois do commit.
   volta `pedido_encerrado`, o agente já tinha gravado a resposta (o disparo desistiu, mas o pedido
   chegou), e a tela não mostra o aviso; quando a recusa falha por outro motivo, o aviso aparece
   mesmo assim, e o pedido expira pela validade.
+- **Falha ao gravar a resposta do agente (`existe`, F1-08).** O Serviço de agentes repete a gravação
+  em falha de rede ou 5xx, até as `tentativas de gravar a resposta`, sem chamar o modelo de novo; um
+  4xx não se repete. Repetir é seguro: a rota devolve a mensagem já gravada ("Pedido ao agente",
+  "Resposta"). Esgotadas as tentativas, o pedido expira pela validade.
+- **Parada do Serviço de agentes (`existe`, F1-08).** Os atendimentos em andamento terminam até o
+  `prazo da parada do Serviço de agentes`; o que passa dele é cancelado e expira pela validade. O
+  ambiente precisa dar ao processo mais que esse prazo antes de matá-lo.
 
 ### Logs
 
@@ -460,7 +471,7 @@ de eventos do WebSocket estão a definir. O que já está decidido:
 | Método e caminho | Situação | Comportamento |
 | --- | --- | --- |
 | Envio de mensagem no BFF: Server Action `sendMessageAction`, em `apps/web/src/app/actions/conversations.ts` | existe | Mensagem gravada e agente sem receber o pedido: "Conceitos transversais de implementação", seção "Erros". Para cada item de `pedidos` da resposta da API, chama `POST /v1/pedidos` no Serviço de agentes, todos em paralelo, com o texto da mensagem, o membro da sessão (id, nome e as duas permissões) e o fuso que o campo de mensagem manda (nome IANA do navegador; ausente ou inválido, o `fuso padrão do pedido`); na recusa, `POST /v1/pedidos/:id/recusa`; devolve à tela os pedidos recusados, com o agente e o motivo, e os `agentes_desconectados`. Sem o membro da sessão, os pedidos são recusados como `nao_recebido` |
-| `POST /v1/conversas/:id/mensagens` (API do chat) | existe | A resposta é a mensagem, com `pedidos` (cada pedido criado: `id`, o identificador de pedido, e `agente`, com o id da linha do bot, nome, @usuário e `catalogo_id`, o id do agente no catálogo, que o BFF manda ao Serviço de agentes) e `agentes_desconectados` (id, nome e @usuário de cada bot desconectado mencionado), as duas na ordem do texto e sem repetição (o bot desconectado durante o próprio envio vai para o fim da segunda). O reenvio com o mesmo identificador de envio devolve as duas listas vazias: não gera de novo pedido nem aviso, e um segundo disparo chamaria o modelo duas vezes. Regras em "Concorrência e idempotência" e em "Pedido ao agente" |
+| `POST /v1/conversas/:id/mensagens` (API do chat) | existe | A resposta é a mensagem, com `pedidos` (cada pedido criado: `id`, o identificador de pedido, e `agente`, com o id da linha do bot, nome, @usuário e `catalogo_id`, o id do agente no catálogo, que o BFF manda ao Serviço de agentes) e `agentes_desconectados` (id, nome e @usuário de cada bot desconectado mencionado), as duas na ordem do texto e sem repetição (o bot desconectado durante o próprio envio vai para o fim da segunda). O reenvio com o mesmo identificador de envio não cria pedido: devolve em `pedidos` só os da mensagem ainda abertos e dentro da validade, para o BFF disparar o que se perdeu com a resposta do primeiro envio, e `agentes_desconectados` vazio. Se o primeiro disparo chegou e o atendimento está em andamento, o Serviço de agentes descarta o repetido. Regras em "Concorrência e idempotência" e em "Pedido ao agente" |
 | `GET /v1/conversas/:id` (API do chat) | existe | Traz também `agentes_respondendo` (os bots com pedido aberto na conversa), para quem abre a conversa ou reconecta no meio do atendimento. Sempre presente, vazia quando ninguém responde: um item por pedido aberto e dentro da validade, com `pedido_id` e o agente (id da linha do bot, nome e @usuário), do pedido mais antigo ao mais novo. Antes de ler, a consulta grava como expirados os pedidos vencidos da conversa e publica o `agente_respondendo` falso deles |
 | `GET /v1/conversas/:id/mencionaveis` (API do chat) | existe | Inclui também os bots conectados em toda conversa, inclusive canal privado e conversa direta, sem os fora do catálogo, na mesma ordem por nome, com a mesma busca e o mesmo limite, contados junto com as pessoas; a lista fica em `pessoas`, e cada item tem `tipo` (`pessoa` ou `agente`) e `cargo` (o da pessoa, ou nulo; sempre nulo no agente) |
 | `GET /v1/agentes` (API do chat) | existe | Com sessão, para todo membro: os agentes do catálogo (id, nome, @usuário, descrição e `conectado`), sem os fora do catálogo, e `administradores` (id, nome, @usuário, cargo e presença), as duas listas ordenadas por nome. O id do agente é o da linha do bot, o mesmo do `autor` e das `mencoes`, e não o id do catálogo. É a única leitura que expõe quem administra; o Perfil continua sem o papel |
@@ -786,8 +797,9 @@ identificador), e o `conversa_visivel` faz o `web` reler a lateral.
   pedidos daquele agente na conversa. O texto vai na linha e no componente do "digitando"
   ("Assistente está digitando…"; dois agentes, "A e B estão digitando…"; mais, "Há N agentes
   digitando…") e, enquanto algum agente responde, toma o lugar do aviso das pessoas. A chegada da
-  mensagem do bot pelo evento, na conversa aberta, é anunciada como "<nome> respondeu." numa
-  segunda região educada, só para leitor de tela.
+  mensagem do bot pelo evento, na conversa aberta, é anunciada como "Nova mensagem de <nome>." numa
+  segunda região educada, só para leitor de tela. O texto não diz "respondeu", porque a mensagem
+  também pode ser o "não consegui" ou o aviso de desconexão.
 - Os erros ao lado da mensagem (não recebeu, limite de pedidos, agente desconectado) só aparecem
   para quem enviou, não são gravados e somem ao recarregar. O de agente desconectado traz os nomes
   dos administradores do `GET /api/agentes`, lidos do mesmo SWR, sem leitura própria, e sem quem
@@ -815,6 +827,8 @@ identificador), e o `conversa_visivel` faz o `web` reler a lateral.
 | Tempo limite da chamada ao modelo | 20 segundos (spec da F1-08) | Serviço de agentes | Constante `MODEL_TIMEOUT_S`, em `apps/agents/src/agents_service/models.py` |
 | Tempo limite do Redis no Serviço de agentes | 1 segundo, na conexão e em cada comando (plano da F08-T04) | Serviço de agentes | Constante `REDIS_TIMEOUT_S`, em `apps/agents/src/agents_service/rate_limit.py` |
 | Tempo limite das rotas de bot | 5 segundos por chamada à API do chat (spec da F1-08) | Serviço de agentes | Constante `BOT_ROUTE_TIMEOUT_S`, em `apps/agents/src/agents_service/chat_api.py` |
+| Tentativas de gravar a resposta | 3, com espera de 1 s e 2 s entre elas (revisão do PR #152) | Serviço de agentes | Constantes `REPLY_ATTEMPTS` e `REPLY_RETRY_WAIT_S`, em `apps/agents/src/agents_service/attendance.py` |
+| Prazo da parada do Serviço de agentes | 25 segundos: o tempo limite do modelo mais o de uma rota de bot (revisão do PR #152) | Serviço de agentes | Constante `SHUTDOWN_GRACE_S`, no mesmo arquivo |
 | Fuso padrão do pedido | `America/Sao_Paulo` | `web` (BFF) | Constante `DEFAULT_TIME_ZONE`, em `apps/web/src/lib/agents.ts` |
 | Tempo de resposta na avaliação do agente | Até 5 segundos em p95 (PRD da F1-08) | Serviço de agentes (`avaliar`) | Constante `P95_LIMIT_MS`, em `apps/agents/src/agents_service/evaluation.py` |
 | Tentativas do Worker | A definir | Worker | A definir |

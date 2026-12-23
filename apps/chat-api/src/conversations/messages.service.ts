@@ -31,8 +31,6 @@ export interface MessagePage {
  */
 export type SentMessage = ChatMessage & { pedidos: OpenedRequest[]; agentes_desconectados: DisconnectedAgentRef[] };
 
-const resent = (message: ChatMessage): SentMessage => ({ ...message, pedidos: [], agentes_desconectados: [] });
-
 const messageNotFound = () => new AppError('mensagem_inexistente', 404, 'Mensagem não encontrada.');
 
 const invalidField = (campo: string, mensagem: string) =>
@@ -83,7 +81,7 @@ export class MessagesService {
    * Grava a mensagem, as menções e as notificações e soma 1 a `nao_lidas` de cada participante que não é o autor, e 1 a `mencoes` de
    * cada mencionado, na mesma transação e num único comando (incremento no próprio `UPDATE`, sem ler antes). O evento
    * sai só depois do commit (ADR 0025). Um `sendId` que o autor já usou devolve a mensagem gravada, sem gravar,
-   * contar nem publicar de novo.
+   * contar nem publicar de novo, com os pedidos dela que ainda estão abertos.
    *
    * O bot conectado mencionado ganha a linha de menção e um pedido aberto, sem contador nem notificação. As linhas
    * desses bots são relidas com trava compartilhada na transação: uma desconexão que chegue agora espera o commit e
@@ -93,7 +91,7 @@ export class MessagesService {
     const conversation = await this.access.requireAccess(conversationId, authorId);
     // Antes das conferências do envio: o reenvio vale mesmo que, depois da primeira gravação, a citada tenha sido apagada.
     const sent = sendId === undefined ? null : await this.sentWith(conversation.id, authorId, sendId);
-    if (sent) return resent(sent);
+    if (sent) return this.resent(sent);
     const everyone = await this.access.participantIds(conversation);
     // Ordem fixa: duas transações que somam nas mesmas linhas as travam na mesma ordem, sem impasse.
     const others = everyone.filter((id) => id !== authorId).sort();
@@ -154,7 +152,7 @@ export class MessagesService {
       }, mentioned);
       return { message, counts, notificationIds, pedidos, disconnected };
     });
-    if (!stored) return resent((await this.sentWith(conversation.id, authorId, sendId!))!);
+    if (!stored) return this.resent((await this.sentWith(conversation.id, authorId, sendId!))!);
     const { message, counts, notificationIds, pedidos, disconnected } = stored;
 
     // A publicação nunca derruba o envio: o dado já está gravado.
@@ -164,6 +162,11 @@ export class MessagesService {
     if (pedidos.length > 0) await this.activity.started(conversation.id, pedidos, recipients);
     await this.notifications.publishItems('notificacao_criada', notificationIds);
     return { ...message, pedidos, agentes_desconectados: disconnected };
+  }
+
+  /** A resposta do reenvio: a mensagem gravada e os pedidos que ainda esperam disparo ou resposta. */
+  private async resent(message: ChatMessage): Promise<SentMessage> {
+    return { ...message, pedidos: await this.agentRequests.stillOpenOf(message.id), agentes_desconectados: [] };
   }
 
   /**

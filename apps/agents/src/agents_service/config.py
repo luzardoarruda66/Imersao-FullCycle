@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     # String do LiteLLM, como `gemini/<modelo>`.
     model: str = Field(min_length=1)
     model_api_key: SecretStr | None = None
-    service_token: SecretStr = Field(min_length=1)
+    service_token: SecretStr = Field(min_length=32)
     bot_token: SecretStr = Field(min_length=32)
     agents_env: Literal["development", "test", "production"]
 
